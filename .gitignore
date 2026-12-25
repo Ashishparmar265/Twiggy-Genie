@@ -1,0 +1,15 @@
+node_modules/
+.next/
+.next-dev/
+dist/
+.turbo/
+.env
+.env.*
+!.env.example
+*.log
+*.tsbuildinfo
+.DS_Store
+coverage/
+prisma/migrations/dev*
+1797832421911-twiggy_genie_v1.zip
+Project document.pdf

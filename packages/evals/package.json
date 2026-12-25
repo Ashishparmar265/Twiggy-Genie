@@ -1,0 +1,31 @@
+{
+  "name": "@twiggy/evals",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsup src/index.ts --format esm --clean --external @prisma/client",
+    "typecheck": "tsc --noEmit",
+    "eval": "tsx src/run-evals.ts",
+    "smoke": "tsx src/smoke-mcp.ts",
+    "e2e": "tsx src/comprehensive-e2e.ts",
+    "verify:web": "tsx src/verify-web-live.ts"
+  },
+  "dependencies": {
+    "@ai-sdk/google": "^4.0.149",
+    "@ai-sdk/groq": "^4.0.102",
+    "@ai-sdk/mcp": "^2.0.122",
+    "@ai-sdk/openai": "^4.0.144",
+    "@twiggy/db": "workspace:*",
+    "@twiggy/shared": "workspace:*",
+    "ai": "^7.1.20",
+    "dotenv": "^16.4.7",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "tsup": "^8.3.5",
+    "tsx": "^4.23.16",
+    "typescript": "^5.7.2"
+  }
+}
