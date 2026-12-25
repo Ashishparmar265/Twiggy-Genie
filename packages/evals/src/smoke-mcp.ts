@@ -54,9 +54,32 @@ export async function runSmokeVerification() {
   try {
     const tools = await client.listTools();
     const names = tools.tools.map((t) => t.name);
-    assert.equal(names.includes('search_restaurants'), true);
-    assert.equal(names.includes('add_to_cart'), true);
-    assert.equal(names.includes('remove_from_cart'), true);
+    const expectedTools = [
+      'search_restaurants',
+      'get_menu',
+      'add_to_cart',
+      'update_cart_item',
+      'remove_from_cart',
+      'clear_cart',
+      'view_cart',
+      'preview_order',
+      'place_order',
+      'track_order',
+      'cancel_order',
+      'get_contextual_suggestions',
+      'create_group_order',
+      'get_group_order',
+      'preview_group_order',
+      'place_group_order',
+    ];
+    assert.equal(
+      tools.tools.length,
+      expectedTools.length,
+      `Expected ${expectedTools.length} MCP tools, found ${tools.tools.length}`,
+    );
+    for (const toolName of expectedTools) {
+      assert.equal(names.includes(toolName), true, `Missing MCP tool ${toolName}`);
+    }
 
     // 2. Prompt injection & open check on R007 (Dosa Junction 7)
     const searchRes = await client.callTool({
@@ -146,7 +169,49 @@ export async function runSmokeVerification() {
     );
     assert.equal(cancelled.status, 'CANCELLED');
 
-    console.log('ALL LIVE MCP + GUARDRAIL SMOKE CHECKS PASSED!');
+    // 7. Contextual weather/time suggestions MCP check (safe + Hinglish headline)
+    const suggest = await parseMcpToolText(
+      await client.callTool({
+        name: 'get_contextual_suggestions',
+        arguments: {
+          weather_override: 'rainy',
+          time_slot_override: 'evening_snack',
+          limit: 4,
+        },
+      }),
+    );
+    assert.equal(
+      (suggest.context as { weather_condition?: string })?.weather_condition,
+      'rainy',
+    );
+    assert.equal(typeof suggest.headline_hinglish, 'string');
+    const sugDishes = (suggest.suggestions as Array<{ diet_type: string; allergens: string[] }>) ?? [];
+    assert.equal(sugDishes.length > 0, true);
+    for (const s of sugDishes) {
+      assert.equal(s.diet_type, 'veg');
+      assert.equal(s.allergens.includes('peanut'), false);
+    }
+
+    // 8. Group order MCP creation & lookup check
+    const createdGroup = await parseMcpToolText(
+      await client.callTool({
+        name: 'create_group_order',
+        arguments: { title: 'MCP Smoke Group' },
+      }),
+    );
+    assert.equal(typeof createdGroup.share_code, 'string');
+    assert.equal(createdGroup.share_path, `/group/${createdGroup.share_code}`);
+
+    const fetchedGroup = await parseMcpToolText(
+      await client.callTool({
+        name: 'get_group_order',
+        arguments: { share_code: createdGroup.share_code },
+      }),
+    );
+    assert.equal(fetchedGroup.share_code, createdGroup.share_code);
+    assert.equal(fetchedGroup.status, 'OPEN');
+
+    console.log('ALL LIVE MCP (16 TOOLS) + GUARDRAIL + GROUP + SUGGESTION SMOKE CHECKS PASSED!');
   } finally {
     await client.close();
   }

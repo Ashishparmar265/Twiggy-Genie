@@ -4,7 +4,7 @@ import {
   NEXT_ORDER_STATUS,
   ORDER_SIMULATOR_STAGE_DELAYS_MS,
 } from '@twiggy/shared';
-import { emitUserEvent } from '../lib/events';
+import { emitGroupEvent, emitUserEvent } from '../lib/events';
 
 const ACTIVE_STATUSES: OrderStatus[] = [
   'PLACED',
@@ -13,7 +13,7 @@ const ACTIVE_STATUSES: OrderStatus[] = [
   'OUT_FOR_DELIVERY',
 ];
 
-function timestampPatchForStatus(
+export function timestampPatchForStatus(
   nextStatus: OrderStatus,
   now: Date,
 ): Record<string, Date> {
@@ -29,6 +29,29 @@ function timestampPatchForStatus(
     default:
       return {};
   }
+}
+
+export function computeNextSimulatorTransition(
+  status: OrderStatus,
+  statusUpdatedAt: Date,
+  now = new Date(),
+): {
+  nextStatus: OrderStatus;
+  delayMs: number;
+  timestampPatch: Record<string, Date>;
+} | null {
+  const delayMs = ORDER_SIMULATOR_STAGE_DELAYS_MS[status];
+  const nextStatus = NEXT_ORDER_STATUS[status];
+  if (!delayMs || !nextStatus) return null;
+
+  const elapsedMs = now.getTime() - statusUpdatedAt.getTime();
+  if (elapsedMs < delayMs) return null;
+
+  return {
+    nextStatus,
+    delayMs,
+    timestampPatch: timestampPatchForStatus(nextStatus, now),
+  };
 }
 
 export async function advanceDueOrders(now = new Date()): Promise<number> {
@@ -47,12 +70,12 @@ export async function advanceDueOrders(now = new Date()): Promise<number> {
   let transitioned = 0;
 
   for (const order of activeOrders) {
-    const delayMs = ORDER_SIMULATOR_STAGE_DELAYS_MS[order.status];
-    const nextStatus = NEXT_ORDER_STATUS[order.status];
-    if (!delayMs || !nextStatus) continue;
-
-    const elapsedMs = now.getTime() - order.statusUpdatedAt.getTime();
-    if (elapsedMs < delayMs) continue;
+    const transition = computeNextSimulatorTransition(
+      order.status,
+      order.statusUpdatedAt,
+      now,
+    );
+    if (!transition) continue;
 
     // Atomic conditional update ensures cancel_order cannot race with simulator transitions.
     const updated = await prisma.order.updateMany({
@@ -61,9 +84,9 @@ export async function advanceDueOrders(now = new Date()): Promise<number> {
         status: order.status,
       },
       data: {
-        status: nextStatus,
+        status: transition.nextStatus,
         statusUpdatedAt: now,
-        ...timestampPatchForStatus(nextStatus, now),
+        ...transition.timestampPatch,
       },
     });
 
@@ -75,11 +98,15 @@ export async function advanceDueOrders(now = new Date()): Promise<number> {
           restaurant: {
             select: { id: true, name: true, city: true, cuisine: true },
           },
+          groupOrder: {
+            select: { id: true },
+          },
         },
       });
       if (fullOrder) {
-        emitUserEvent(order.userId, 'order.updated', {
+        const orderPayload = {
           orderId: fullOrder.id,
+          order_id: fullOrder.id,
           status: fullOrder.status,
           etaMins: fullOrder.etaMins,
           remainingEtaMins: calculateRemainingEtaMins(
@@ -97,7 +124,15 @@ export async function advanceDueOrders(now = new Date()): Promise<number> {
             deliveredAt: fullOrder.deliveredAt,
             cancelledAt: fullOrder.cancelledAt,
           },
-        });
+        };
+        emitUserEvent(order.userId, 'order.updated', orderPayload);
+        if (fullOrder.groupOrder?.id) {
+          emitGroupEvent(
+            fullOrder.groupOrder.id,
+            'order.updated',
+            orderPayload,
+          );
+        }
       }
     }
   }

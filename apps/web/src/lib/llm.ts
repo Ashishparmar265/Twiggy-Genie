@@ -53,6 +53,6 @@ export function resolveLanguageModel(override?: {
     );
   }
   const google = createGoogleGenerativeAI({ apiKey: googleKey });
-  const modelId = override?.modelId ?? process.env.LLM_MODEL ?? 'gemini-3.5-flash-lite';
+  const modelId = override?.modelId ?? process.env.LLM_MODEL ?? 'gemini-3.1-flash-lite';
   return { provider: 'gemini', modelId, model: google(modelId) };
 }

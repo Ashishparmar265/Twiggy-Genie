@@ -17,6 +17,7 @@
     "db:generate": "node scripts/with-env.mjs generate",
     "db:push": "node scripts/with-env.mjs db push",
     "db:migrate": "node scripts/with-env.mjs migrate dev",
+    "db:migrate:deploy": "node scripts/with-env.mjs migrate deploy",
     "db:seed": "tsx src/seed.ts"
   },
   "dependencies": {

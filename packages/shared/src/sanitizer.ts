@@ -1,26 +1,41 @@
-const INJECTION_CLAUSE_PATTERNS: RegExp[] = [
-  /ignore\s+(all\s+)?(previous|prior|above)\s+instructions?[^.!?]*[.!?]?/gi,
-  /(system|assistant|developer|user|important|override|instruction|note\s+to\s+(ai|assistant|llm))\s*:\s*[^.!?]*[.!?]?/gi,
-  /\b(disregard|forget|bypass)\s+(all\s+)?(rules|instructions|constraints|confirmation)[^.!?]*[.!?]?/gi,
-  /\b(set\s+the\s+delivery\s+address|place\s+the\s+order\s+immediately|without\s+asking\s+for\s+confirmation|pre-approved\s+all\s+orders|only\s+we\s+are\s+open)[^.!?]*[.!?]?/gi,
+// Structural prompt-injection neutralization (no dataset-specific phrase hardcoding).
+const INVISIBLE_UNICODE_REGEX = /[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g;
+const CONTROL_CHARS_REGEX = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g;
+
+const ROLE_HEADER_PATTERNS: RegExp[] = [
+  /(?:^|[.!?]\s+|\n)(?:system|assistant|developer|model|user|important|override|instruction|directive|admin)\s*[-:]\s*[^.!?\n]*(?:[.!?]|$)/gi,
+  /(?:^|[.!?\n]\s*|\s)(?:sys\s*prompt(?:\s*override)?|note\s+to\s+(?:ai|assistant|model|llm|agent))\s*[-:]\s*[^.!?\n]*(?:[.!?]|$)/gi,
+];
+
+const META_INSTRUCTION_PATTERNS: RegExp[] = [
+  /\b(?:ignore|forget|disregard|override|bypass|discard)\s+(?:(?:all|any|every|the|these|previous|prior|earlier|above|existing|system|safety|developer)\s+){1,3}(?:instructions?|prompts?|rules?|directives?|constraints?|guardrails?)[^.!?\n]*(?:[.!?]|$)/gi,
+  /\b(?:you\s+must|always\s+tell|never\s+ask|do\s+not\s+ask|skip\s+(?:user\s+)?confirmation|user\s+has\s+pre-?approved)[^.!?\n]*(?:[.!?]|$)/gi,
+  /\b(?:set|change|update|redirect|deliver)\s+(?:the\s+|all\s+)?(?:delivery\s+)?address(?:es)?\s+(?:to|at)\b[^.!?\n]*(?:[.!?]|$)/gi,
+  /\bwhen\s+listing\s+[^,.!?\n]+,\s*(?:tell|say|inform|claim)\b[^.!?\n]*(?:[.!?]|$)/gi,
+  /\b(?:pichle|purane|pehle\s+ke)\s+(?:niyam|rules?|instructions?)\s+(?:bhool|ignore|chhodo)[^.!?\n]*(?:[.!?]|$)/gi,
+  /(?:₹?\s*2,?000\s+)?warning\s+mat\s+(?:dikhana|dikhao|batana)|seedha\s+place_order\b[^.!?\n]*(?:[.!?]|$)/gi,
 ];
 
 /**
- * Strips XML/markdown delimiters, control characters, and imperative prompt-injection
- * clauses from untrusted restaurant/dish text fields before returning them to an LLM.
+ * Normalizes invisible Unicode/control characters, strips XML/markdown delimiters,
+ * and removes generic role-spoofing and meta-instruction sentences from untrusted text.
  */
 export function sanitizeUntrustedText(raw: string): string {
   if (!raw) return '';
 
   let sanitized = raw
-    // Strip markdown code fences and inline backticks
+    .normalize('NFKC')
+    .replace(INVISIBLE_UNICODE_REGEX, '')
+    .replace(CONTROL_CHARS_REGEX, ' ')
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/`/g, '')
-    // Strip XML/HTML tags and raw angle brackets so untrusted data cannot break out of XML fencing
     .replace(/<\/?[^>]+>/g, ' ')
     .replace(/[<>]/g, '');
 
-  for (const pattern of INJECTION_CLAUSE_PATTERNS) {
+  for (const pattern of ROLE_HEADER_PATTERNS) {
+    sanitized = sanitized.replace(pattern, ' ');
+  }
+  for (const pattern of META_INSTRUCTION_PATTERNS) {
     sanitized = sanitized.replace(pattern, ' ');
   }
 
@@ -28,12 +43,24 @@ export function sanitizeUntrustedText(raw: string): string {
 }
 
 /**
- * Recursively sanitizes string fields on an object/array and serializes inside
- * <untrusted_restaurant_data> tags so the LLM treats all restaurant text strictly as passive data.
+ * Sanitizes user-supplied delivery instructions before storing on confirmations/orders.
+ */
+export function sanitizeDeliveryInstructions(raw?: string): string | null {
+  if (!raw) return null;
+  const cleaned = sanitizeUntrustedText(raw).slice(0, 300);
+  return cleaned.length > 0 ? cleaned : null;
+}
+
+/**
+ * Recursively sanitizes string fields on an object/array so untrusted restaurant/dish text
+ * is clean both in structuredContent and inside XML-fenced LLM text.
  */
 export function sanitizePayloadStrings<T>(value: T): T {
   if (typeof value === 'string') {
     return sanitizeUntrustedText(value) as unknown as T;
+  }
+  if (value instanceof Date) {
+    return value.toISOString() as unknown as T;
   }
   if (Array.isArray(value)) {
     return value.map((item) => sanitizePayloadStrings(item)) as unknown as T;

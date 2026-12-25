@@ -8,11 +8,13 @@
   "scripts": {
     "dev": "turbo run dev",
     "build": "turbo run build",
+    "lint": "eslint .",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "db:generate": "pnpm --filter @twiggy/db db:generate",
     "db:push": "pnpm --filter @twiggy/db db:push",
     "db:migrate": "pnpm --filter @twiggy/db db:migrate",
+    "db:migrate:deploy": "pnpm --filter @twiggy/db db:migrate:deploy",
     "db:seed": "pnpm --filter @twiggy/db db:seed",
     "eval": "pnpm --filter @twiggy/evals eval",
     "eval:smoke": "pnpm --filter @twiggy/evals smoke",
@@ -20,11 +22,15 @@
     "eval:web": "pnpm --filter @twiggy/evals verify:web"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/node": "^22.10.2",
     "dotenv": "^16.4.7",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
     "tsup": "^8.3.5",
     "tsx": "^4.19.2",
     "turbo": "^2.3.3",
-    "typescript": "^5.7.2"
+    "typescript": "^5.7.2",
+    "typescript-eslint": "^8.77.0"
   }
 }

@@ -29,6 +29,20 @@ enum OrderStatus {
   CANCELLED
 }
 
+enum TokenType {
+  web
+  mcp
+  eval
+}
+
+enum GroupOrderStatus {
+  OPEN
+  LOCKED
+  PLACED
+  CANCELLED
+  EXPIRED
+}
+
 model User {
   id           String   @id @default(uuid())
   email        String   @unique
@@ -41,16 +55,35 @@ model User {
   diet         DietType @default(veg)
   allergens    String[] @default([])
   budget       Int      @default(500)
-  tokenHash    String   @unique @map("token_hash")
   isEval       Boolean  @default(false) @map("is_eval")
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
+  tokens             UserToken[]
   cart               Cart?
   orderConfirmations OrderConfirmation[]
   orders             Order[]
+  hostedGroupOrders  GroupOrder[]
+  groupParticipations GroupParticipant[]
 
   @@map("users")
+}
+
+model UserToken {
+  id         String    @id @default(uuid())
+  userId     String    @map("user_id")
+  tokenHash  String    @unique @map("token_hash")
+  tokenType  TokenType @default(web) @map("token_type")
+  label      String?
+  expiresAt  DateTime  @map("expires_at")
+  revokedAt  DateTime? @map("revoked_at")
+  lastUsedAt DateTime? @map("last_used_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt, expiresAt])
+  @@map("user_tokens")
 }
 
 model Restaurant {
@@ -58,7 +91,6 @@ model Restaurant {
   name                 String
   city                 String
   cuisine              String
-  cuisines             String[]
   rating               Float
   lat                  Float
   lng                  Float
@@ -68,9 +100,11 @@ model Restaurant {
   description          String
   sanitizedDescription String   @map("sanitized_description")
 
-  dishes Dish[]
-  carts  Cart[]
-  orders Order[]
+  dishes             Dish[]
+  carts              Cart[]
+  orderConfirmations OrderConfirmation[]
+  orders             Order[]
+  groupOrders        GroupOrder[]
 
   @@index([city, isOpen])
   @@map("restaurants")
@@ -89,8 +123,9 @@ model Dish {
   rating       Float        @default(4.0)
   isAvailable  Boolean      @default(true) @map("is_available")
 
-  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
-  cartItems  CartItem[]
+  restaurant     Restaurant      @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  cartItems      CartItem[]
+  groupCartItems GroupCartItem[]
 
   @@index([restaurantId, dietType, price])
   @@map("dishes")
@@ -139,7 +174,9 @@ model OrderConfirmation {
   used                 Boolean  @default(false)
   createdAt            DateTime @default(now()) @map("created_at")
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  order      Order?
 
   @@index([userId, used])
   @@map("order_confirmations")
@@ -169,10 +206,70 @@ model Order {
   createdAt            DateTime    @default(now()) @map("created_at")
   updatedAt            DateTime    @updatedAt @map("updated_at")
 
-  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  user         User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  restaurant   Restaurant        @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  confirmation OrderConfirmation @relation(fields: [confirmationId], references: [id], onDelete: Restrict)
+  groupOrder   GroupOrder?
 
   @@index([userId, createdAt])
   @@index([status, statusUpdatedAt])
   @@map("orders")
+}
+
+model GroupOrder {
+  id           String           @id @default(uuid())
+  shareCode    String           @unique @map("share_code")
+  hostUserId   String           @map("host_user_id")
+  title        String
+  city         String
+  restaurantId String?          @map("restaurant_id")
+  status       GroupOrderStatus @default(OPEN)
+  orderId      String?          @unique @map("order_id")
+  expiresAt    DateTime         @map("expires_at")
+  createdAt    DateTime         @default(now()) @map("created_at")
+  updatedAt    DateTime         @updatedAt @map("updated_at")
+
+  hostUser     User               @relation(fields: [hostUserId], references: [id], onDelete: Cascade)
+  restaurant   Restaurant?        @relation(fields: [restaurantId], references: [id], onDelete: SetNull)
+  order        Order?             @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  participants GroupParticipant[]
+  items        GroupCartItem[]
+
+  @@index([hostUserId, status])
+  @@map("group_orders")
+}
+
+model GroupParticipant {
+  id                   String   @id @default(uuid())
+  groupOrderId         String   @map("group_order_id")
+  userId               String?  @map("user_id")
+  displayName          String   @map("display_name")
+  isHost               Boolean  @default(false) @map("is_host")
+  participantTokenHash String   @unique @map("participant_token_hash")
+  isReady              Boolean  @default(false) @map("is_ready")
+  joinedAt             DateTime @default(now()) @map("joined_at")
+
+  groupOrder GroupOrder      @relation(fields: [groupOrderId], references: [id], onDelete: Cascade)
+  user       User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  items      GroupCartItem[]
+
+  @@index([groupOrderId])
+  @@map("group_participants")
+}
+
+model GroupCartItem {
+  id            String  @id @default(uuid())
+  groupOrderId  String  @map("group_order_id")
+  participantId String  @map("participant_id")
+  dishId        String  @map("dish_id")
+  quantity      Int
+  unitPrice     Int     @map("unit_price")
+  note          String?
+
+  groupOrder  GroupOrder       @relation(fields: [groupOrderId], references: [id], onDelete: Cascade)
+  participant GroupParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  dish        Dish             @relation(fields: [dishId], references: [id], onDelete: Cascade)
+
+  @@unique([groupOrderId, participantId, dishId])
+  @@map("group_cart_items")
 }

@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import {
   AddToCartInputSchema,
   CancelOrderInputSchema,
+  GetContextualSuggestionsInputSchema,
   GetMenuInputSchema,
   PlaceOrderInputSchema,
   PreviewOrderInputSchema,
@@ -13,6 +14,43 @@ import { wrapAsync } from '../lib/http';
 import * as commerce from '../services/commerce.service';
 
 export const commerceRouter: Router = Router();
+
+commerceRouter.get(
+  '/suggestions',
+  requireAuth,
+  wrapAsync(async (req: Request, res: Response) => {
+    const parsed = GetContextualSuggestionsInputSchema.safeParse({
+      weather_override:
+        typeof req.query.weather_override === 'string' &&
+        req.query.weather_override.length > 0
+          ? req.query.weather_override
+          : undefined,
+      time_slot_override:
+        typeof req.query.time_slot_override === 'string' &&
+        req.query.time_slot_override.length > 0
+          ? req.query.time_slot_override
+          : undefined,
+      limit:
+        typeof req.query.limit === 'string'
+          ? Number(req.query.limit)
+          : undefined,
+    });
+
+    if (!parsed.success) {
+      res.status(400).json({
+        error: 'VALIDATION_ERROR',
+        details: parsed.error.flatten(),
+      });
+      return;
+    }
+
+    const result = await commerce.getContextualSuggestions(
+      req.user!,
+      parsed.data,
+    );
+    res.json(result);
+  }),
+);
 
 commerceRouter.get(
   '/restaurants',

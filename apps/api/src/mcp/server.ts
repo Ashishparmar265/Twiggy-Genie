@@ -1,21 +1,35 @@
 import crypto from 'node:crypto';
 import type { Request, Response } from 'express';
+import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
 import {
   AddToCartInputSchema,
   CancelOrderInputSchema,
+  CartSummaryOutputSchema,
   ClearCartInputSchema,
+  ContextualSuggestionsOutputSchema,
+  CreateGroupOrderInputSchema,
+  GetContextualSuggestionsInputSchema,
+  GetGroupOrderInputSchema,
   GetMenuInputSchema,
+  GetMenuOutputSchema,
+  GroupOrderSummaryOutputSchema,
   GuardrailError,
+  OrderOutputSchema,
+  PlaceGroupOrderInputSchema,
   PlaceOrderInputSchema,
+  PreviewGroupOrderInputSchema,
   PreviewOrderInputSchema,
+  PreviewOrderOutputSchema,
   RemoveFromCartInputSchema,
   SearchRestaurantsInputSchema,
+  SearchRestaurantsOutputSchema,
   TrackOrderInputSchema,
   UpdateCartItemInputSchema,
   ViewCartInputSchema,
+  sanitizePayloadStrings,
   wrapUntrustedRestaurantData,
 } from '@twiggy/shared';
 import {
@@ -24,6 +38,7 @@ import {
   type AuthenticatedUser,
 } from '../lib/auth';
 import * as commerce from '../services/commerce.service';
+import * as groupService from '../services/group-order.service';
 
 interface ActiveSession {
   userId: string;
@@ -45,20 +60,22 @@ function pruneIdleMcpSessions(now = Date.now()) {
   }
 }
 
-function formatSuccess(data: unknown, wrapUntrusted = false) {
+export function formatSuccess(data: Record<string, unknown>, wrapUntrusted = false) {
+  const cleanPayload = sanitizePayloadStrings(data);
   return {
     content: [
       {
         type: 'text' as const,
         text: wrapUntrusted
-          ? wrapUntrustedRestaurantData(data)
-          : JSON.stringify(data, null, 2),
+          ? wrapUntrustedRestaurantData(cleanPayload)
+          : JSON.stringify(cleanPayload, null, 2),
       },
     ],
+    structuredContent: cleanPayload,
   };
 }
 
-function formatError(err: unknown) {
+export function formatError(err: unknown) {
   if (err instanceof GuardrailError) {
     return {
       isError: true as const,
@@ -91,16 +108,29 @@ function formatError(err: unknown) {
   };
 }
 
-function createTwiggyMcpServer(getCurrentUser: () => Promise<AuthenticatedUser>): McpServer {
+export function createTwiggyMcpServer(
+  getCurrentUser: () => Promise<AuthenticatedUser>,
+): McpServer {
   const server = new McpServer({
     name: 'twiggy-commerce-mcp',
     version: '1.0.0',
   });
 
-  server.tool(
+  server.registerTool(
     'search_restaurants',
-    'Search open restaurants and safe dishes in the user city matching diet, allergen, price, spice, rating, and ETA constraints.',
-    SearchRestaurantsInputSchema.shape,
+    {
+      title: 'Search Restaurants',
+      description:
+        'Search open restaurants and safe dishes in the user city matching diet, allergen, price, spice, rating, and ETA constraints.',
+      inputSchema: SearchRestaurantsInputSchema,
+      outputSchema: SearchRestaurantsOutputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
     async (args) => {
       try {
         const user = await getCurrentUser();
@@ -112,10 +142,21 @@ function createTwiggyMcpServer(getCurrentUser: () => Promise<AuthenticatedUser>)
     },
   );
 
-  server.tool(
+  server.registerTool(
     'get_menu',
-    'Fetch restaurant status and menu items annotated/filtered against user diet and allergens.',
-    GetMenuInputSchema.shape,
+    {
+      title: 'Get Restaurant Menu',
+      description:
+        'Fetch restaurant status and menu items annotated/filtered against user diet and allergens.',
+      inputSchema: GetMenuInputSchema,
+      outputSchema: GetMenuOutputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
     async (args) => {
       try {
         const user = await getCurrentUser();
@@ -127,10 +168,21 @@ function createTwiggyMcpServer(getCurrentUser: () => Promise<AuthenticatedUser>)
     },
   );
 
-  server.tool(
+  server.registerTool(
     'add_to_cart',
-    'Add a dish to the active cart. Enforces diet, allergen, city, dish availability, restaurant open status, and single-restaurant cart guardrails.',
-    AddToCartInputSchema.shape,
+    {
+      title: 'Add Dish to Cart',
+      description:
+        'Add a dish to the active cart. Enforces diet, allergen, city, dish availability, restaurant open status, and single-restaurant cart guardrails.',
+      inputSchema: AddToCartInputSchema,
+      outputSchema: CartSummaryOutputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
     async (args) => {
       try {
         const user = await getCurrentUser();
@@ -142,10 +194,21 @@ function createTwiggyMcpServer(getCurrentUser: () => Promise<AuthenticatedUser>)
     },
   );
 
-  server.tool(
+  server.registerTool(
     'update_cart_item',
-    'Update quantity of an existing dish in the cart (quantity=0 removes the item).',
-    UpdateCartItemInputSchema.shape,
+    {
+      title: 'Update Cart Item Quantity',
+      description:
+        'Update quantity of an existing dish in the cart (quantity=0 removes the item).',
+      inputSchema: UpdateCartItemInputSchema,
+      outputSchema: CartSummaryOutputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
     async (args) => {
       try {
         const user = await getCurrentUser();
@@ -157,10 +220,20 @@ function createTwiggyMcpServer(getCurrentUser: () => Promise<AuthenticatedUser>)
     },
   );
 
-  server.tool(
+  server.registerTool(
     'remove_from_cart',
-    'Remove a dish from the active cart.',
-    RemoveFromCartInputSchema.shape,
+    {
+      title: 'Remove Dish from Cart',
+      description: 'Remove a dish from the active cart.',
+      inputSchema: RemoveFromCartInputSchema,
+      outputSchema: CartSummaryOutputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
     async (args) => {
       try {
         const user = await getCurrentUser();
@@ -172,10 +245,20 @@ function createTwiggyMcpServer(getCurrentUser: () => Promise<AuthenticatedUser>)
     },
   );
 
-  server.tool(
+  server.registerTool(
     'clear_cart',
-    'Empty all items from the user cart.',
-    ClearCartInputSchema.shape,
+    {
+      title: 'Clear Cart',
+      description: 'Empty all items from the user cart.',
+      inputSchema: ClearCartInputSchema,
+      outputSchema: CartSummaryOutputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
     async () => {
       try {
         const user = await getCurrentUser();
@@ -187,10 +270,21 @@ function createTwiggyMcpServer(getCurrentUser: () => Promise<AuthenticatedUser>)
     },
   );
 
-  server.tool(
+  server.registerTool(
     'view_cart',
-    'Inspect current cart items, itemized pricing, delivery fee, taxes, total, and estimated ETA.',
-    ViewCartInputSchema.shape,
+    {
+      title: 'View Active Cart',
+      description:
+        'Inspect current cart items, itemized pricing, delivery fee, taxes, total, and estimated ETA.',
+      inputSchema: ViewCartInputSchema,
+      outputSchema: CartSummaryOutputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
     async () => {
       try {
         const user = await getCurrentUser();
@@ -202,10 +296,21 @@ function createTwiggyMcpServer(getCurrentUser: () => Promise<AuthenticatedUser>)
     },
   );
 
-  server.tool(
+  server.registerTool(
     'preview_order',
-    'Validate cart guardrails, compute final order summary, and create a single-use 5-minute confirmation_id.',
-    PreviewOrderInputSchema.shape,
+    {
+      title: 'Preview Order & Generate Confirmation',
+      description:
+        'Validate cart guardrails, compute final order summary, and create a single-use 5-minute confirmation_id.',
+      inputSchema: PreviewOrderInputSchema,
+      outputSchema: PreviewOrderOutputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
     async (args) => {
       try {
         const user = await getCurrentUser();
@@ -217,10 +322,21 @@ function createTwiggyMcpServer(getCurrentUser: () => Promise<AuthenticatedUser>)
     },
   );
 
-  server.tool(
+  server.registerTool(
     'place_order',
-    'Confirm and place an order using a valid confirmation_id from preview_order. Requires high_value_confirmed=true when total > ₹2,000.',
-    PlaceOrderInputSchema.shape,
+    {
+      title: 'Place Confirmed Order',
+      description:
+        'Confirm and place an order using a valid confirmation_id from preview_order. Requires high_value_confirmed=true when total > ₹2,000.',
+      inputSchema: PlaceOrderInputSchema,
+      outputSchema: OrderOutputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
     async (args) => {
       try {
         const user = await getCurrentUser();
@@ -232,10 +348,21 @@ function createTwiggyMcpServer(getCurrentUser: () => Promise<AuthenticatedUser>)
     },
   );
 
-  server.tool(
+  server.registerTool(
     'track_order',
-    'Check live order status, timeline timestamps, and remaining ETA for an order owned by the user.',
-    TrackOrderInputSchema.shape,
+    {
+      title: 'Track Order Status',
+      description:
+        'Check live order status, timeline timestamps, and remaining ETA for an order owned by the user.',
+      inputSchema: TrackOrderInputSchema,
+      outputSchema: OrderOutputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
     async (args) => {
       try {
         const user = await getCurrentUser();
@@ -247,14 +374,169 @@ function createTwiggyMcpServer(getCurrentUser: () => Promise<AuthenticatedUser>)
     },
   );
 
-  server.tool(
+  server.registerTool(
     'cancel_order',
-    'Cancel an order owned by the user while status is PLACED or ACCEPTED.',
-    CancelOrderInputSchema.shape,
+    {
+      title: 'Cancel Order',
+      description:
+        'Cancel an order owned by the user while status is PLACED or ACCEPTED.',
+      inputSchema: CancelOrderInputSchema,
+      outputSchema: OrderOutputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
     async (args) => {
       try {
         const user = await getCurrentUser();
         const result = await commerce.cancelOrder(user, args);
+        return formatSuccess(result);
+      } catch (err) {
+        return formatError(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    'get_contextual_suggestions',
+    {
+      title: 'Get Weather & Time-of-Day Suggestions',
+      description:
+        'Recommend safe dishes tailored to current local time of day (IST) and live city weather conditions.',
+      inputSchema: GetContextualSuggestionsInputSchema,
+      outputSchema: ContextualSuggestionsOutputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async (args) => {
+      try {
+        const user = await getCurrentUser();
+        const result = await commerce.getContextualSuggestions(user, args);
+        return formatSuccess(result, true);
+      } catch (err) {
+        return formatError(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    'create_group_order',
+    {
+      title: 'Create Group Order Link',
+      description:
+        'Create a shared group order in the user city and return a share_code and share_path (/group/<share_code>) so friends can add items.',
+      inputSchema: CreateGroupOrderInputSchema,
+      outputSchema: GroupOrderSummaryOutputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    async (args) => {
+      try {
+        const user = await getCurrentUser();
+        const result = await groupService.createGroupOrder(user, args);
+        return formatSuccess(result);
+      } catch (err) {
+        return formatError(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    'get_group_order',
+    {
+      title: 'Inspect Group Order',
+      description:
+        'View participants, friend-attributed items, per-person bill splits, and status for a group order share_code.',
+      inputSchema: GetGroupOrderInputSchema,
+      outputSchema: GroupOrderSummaryOutputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async (args) => {
+      try {
+        await getCurrentUser();
+        const result = await groupService.getGroupOrderView(args.share_code);
+        return formatSuccess(result);
+      } catch (err) {
+        return formatError(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    'preview_group_order',
+    {
+      title: 'Preview Group Order Checkout',
+      description:
+        'Validate the pooled group cart and generate a single-use confirmation_id for the host before placing.',
+      inputSchema: PreviewGroupOrderInputSchema,
+      outputSchema: PreviewOrderOutputSchema.extend({
+        share_code: z.string(),
+        host_safety_warnings: z.array(z.string()).optional(),
+        host_safety_warning_message: z.string().nullable().optional(),
+      }),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    async (args) => {
+      try {
+        const user = await getCurrentUser();
+        const result = await groupService.previewGroupOrder(
+          user,
+          args.share_code,
+          { delivery_instructions: args.delivery_instructions },
+        );
+        return formatSuccess(result);
+      } catch (err) {
+        return formatError(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    'place_group_order',
+    {
+      title: 'Place Confirmed Group Order',
+      description:
+        'Confirm and place a group order using a valid confirmation_id from preview_group_order. Requires high_value_confirmed=true when total > ₹2,000.',
+      inputSchema: PlaceGroupOrderInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    async (args) => {
+      try {
+        const user = await getCurrentUser();
+        const result = await groupService.placeGroupOrder(
+          user,
+          args.share_code,
+          {
+            confirmation_id: args.confirmation_id,
+            high_value_confirmed: args.high_value_confirmed,
+          },
+        );
         return formatSuccess(result);
       } catch (err) {
         return formatError(err);
@@ -288,7 +570,7 @@ async function authenticateMcpRequest(
       jsonrpc: '2.0',
       error: {
         code: -32001,
-        message: 'Unauthorized: Invalid Bearer token.',
+        message: 'Unauthorized: Invalid, revoked, or expired Bearer token.',
       },
       id: null,
     });
@@ -317,7 +599,10 @@ export async function handleMcpPost(req: Request, res: Response): Promise<void> 
     if (existing.userId !== auth.user.id) {
       res.status(403).json({
         jsonrpc: '2.0',
-        error: { code: -32003, message: 'Session does not belong to authenticated user.' },
+        error: {
+          code: -32003,
+          message: 'Session does not belong to authenticated user.',
+        },
         id: null,
       });
       return;
@@ -330,8 +615,6 @@ export async function handleMcpPost(req: Request, res: Response): Promise<void> 
 
   pruneIdleMcpSessions();
 
-  // Allow initialize requests to open a stateful session, or fallback to stateless single-request transport
-  // when external clients omit Mcp-Session-Id on non-initialize calls.
   if (isInitializeRequest(req.body)) {
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: () => crypto.randomUUID(),
@@ -347,7 +630,7 @@ export async function handleMcpPost(req: Request, res: Response): Promise<void> 
 
     const server = createTwiggyMcpServer(async () => {
       const fresh = await resolveUserByToken(auth.token);
-      if (!fresh) throw new Error('User token revoked');
+      if (!fresh) throw new Error('User token revoked or expired');
       return fresh;
     });
 
@@ -362,13 +645,12 @@ export async function handleMcpPost(req: Request, res: Response): Promise<void> 
     return;
   }
 
-  // Stateless per-request fallback
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
   });
   const server = createTwiggyMcpServer(async () => {
     const fresh = await resolveUserByToken(auth.token);
-    if (!fresh) throw new Error('User token revoked');
+    if (!fresh) throw new Error('User token revoked or expired');
     return fresh;
   });
 
@@ -399,7 +681,10 @@ export async function handleMcpGet(req: Request, res: Response): Promise<void> {
   await existing.transport.handleRequest(req, res);
 }
 
-export async function handleMcpDelete(req: Request, res: Response): Promise<void> {
+export async function handleMcpDelete(
+  req: Request,
+  res: Response,
+): Promise<void> {
   const auth = await authenticateMcpRequest(req, res);
   if (!auth) return;
 

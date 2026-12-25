@@ -128,6 +128,13 @@ export default function HomePage() {
       token={token}
       initialProfile={profile}
       onLogout={() => {
+        const currentToken = token;
+        if (currentToken) {
+          void fetch(`${API_BASE}/api/auth/logout`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${currentToken}` },
+          }).catch(() => {});
+        }
         window.localStorage.removeItem(TOKEN_STORAGE_KEY);
         setToken(null);
         setProfile(null);

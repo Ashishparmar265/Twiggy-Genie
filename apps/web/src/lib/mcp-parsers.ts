@@ -4,6 +4,7 @@ import type {
   DishCardItem,
   GenieMessageMetadata,
   OrderPreviewPayload,
+  OrderSummary,
   RestaurantSearchCardItem,
   ToolTraceMeta,
 } from '@/types/twiggy';
@@ -55,6 +56,15 @@ export function unwrapMcpOutputText(output: unknown): string | null {
 }
 
 export function parseMcpOutputJson(output: unknown): unknown {
+  if (output && typeof output === 'object') {
+    const asObj = output as {
+      isError?: boolean;
+      structuredContent?: unknown;
+    };
+    if (asObj.structuredContent !== undefined && !asObj.isError) {
+      return asObj.structuredContent;
+    }
+  }
   const cleanText = unwrapMcpOutputText(output);
   if (!cleanText) return output;
   try {
@@ -200,6 +210,20 @@ export function extractDishesFromToolOutput(
     };
   }
 
+  if (
+    toolName === 'get_contextual_suggestions' &&
+    Array.isArray(data.suggestions)
+  ) {
+    const context = data.context as { city?: string } | undefined;
+    const dishes = (data.suggestions as DishCardItem[]).map((d) => ({
+      ...d,
+      restaurant_city: d.restaurant_city ?? context?.city,
+      restaurant_is_open: true,
+      is_safe: true,
+    }));
+    return { dishes, restaurants: [] };
+  }
+
   return { dishes: [], restaurants: [] };
 }
 
@@ -216,11 +240,53 @@ export function extractOrderPreviewFromOutput(
 }
 
 export function extractPlacedOrderId(output: unknown): string | null {
+  const order = extractPlacedOrderFromOutput(output);
+  return order?.orderId ?? null;
+}
+
+export function extractPlacedOrderFromOutput(
+  output: unknown,
+): OrderSummary | null {
   const parsed = parseMcpOutputJson(output);
   if (!parsed || typeof parsed !== 'object') return null;
-  const obj = parsed as { error?: boolean; orderId?: string; order_id?: string };
+  const obj = parsed as {
+    error?: boolean;
+    orderId?: string;
+    order_id?: string;
+    status?: OrderSummary['status'];
+    order?: Partial<OrderSummary> & {
+      order_id?: string;
+      eta_mins?: number;
+      remaining_eta_mins?: number;
+      total_amount?: number;
+    };
+    eta_mins?: number;
+    remaining_eta_mins?: number;
+    total_amount?: number;
+  };
   if (obj.error) return null;
-  return obj.orderId ?? obj.order_id ?? null;
+
+  const candidate =
+    obj.order && typeof obj.order === 'object'
+      ? obj.order
+      : (obj as Partial<OrderSummary> & {
+          order_id?: string;
+          eta_mins?: number;
+          remaining_eta_mins?: number;
+          total_amount?: number;
+        });
+  const orderId = candidate.orderId ?? candidate.order_id;
+  if (!orderId || !candidate.status) return null;
+
+  const etaMins = candidate.etaMins ?? candidate.eta_mins ?? 0;
+  return {
+    ...(candidate as OrderSummary),
+    orderId,
+    etaMins,
+    remainingEtaMins:
+      candidate.remainingEtaMins ?? candidate.remaining_eta_mins ?? etaMins,
+    totalAmount: candidate.totalAmount ?? candidate.total_amount ?? 0,
+  };
 }
 
 /**
@@ -273,10 +339,16 @@ export function findLatestValidPreviewId(
         if (!parsed?.error) {
           latestId = null;
         }
-      } else if (toolName === 'preview_order') {
+      } else if (
+        toolName === 'preview_order' ||
+        toolName === 'preview_group_order'
+      ) {
         const preview = extractOrderPreviewFromOutput(part.output);
         if (preview) latestId = preview.confirmation_id;
-      } else if (toolName === 'place_order') {
+      } else if (
+        toolName === 'place_order' ||
+        toolName === 'place_group_order'
+      ) {
         const placed = extractPlacedOrderId(part.output);
         if (placed) latestId = null;
       }

@@ -8,6 +8,7 @@ import {
   PlugZap,
   Plus,
   Settings2,
+  Users,
   UtensilsCrossed,
   X,
 } from 'lucide-react';
@@ -33,6 +34,7 @@ interface LeftSidebarProps {
   onReorder: (prompt: string) => void;
   onOpenProfile: () => void;
   onOpenMcpModal: () => void;
+  onOpenGroupModal?: () => void;
   onLogout: () => void;
 }
 
@@ -50,6 +52,7 @@ export function LeftSidebar({
   onReorder,
   onOpenProfile,
   onOpenMcpModal,
+  onOpenGroupModal,
   onLogout,
 }: LeftSidebarProps) {
   const sidebarContent = (
@@ -89,8 +92,8 @@ export function LeftSidebar({
         </button>
       </div>
 
-      {/* Primary CTA: + New Order */}
-      <div className="p-3 border-b border-slate-100">
+      {/* Primary CTA: + New Order & Group Order */}
+      <div className="p-3 border-b border-slate-100 space-y-2">
         <button
           type="button"
           onClick={() => {
@@ -102,6 +105,20 @@ export function LeftSidebar({
           <Plus className="w-4 h-4" />
           New Order Chat
         </button>
+
+        {onOpenGroupModal && (
+          <button
+            type="button"
+            onClick={() => {
+              onOpenGroupModal();
+              onCloseMobile();
+            }}
+            className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-[#FED7AA] bg-[#FFF7ED] hover:bg-[#FFEDD5] text-[#C2410C] font-semibold text-xs py-2 px-3 transition-colors"
+          >
+            <Users className="w-3.5 h-3.5 text-[#FC8019]" />
+            Group Order Link
+          </button>
+        )}
       </div>
 
       {/* Scrollable Orders & Memory */}

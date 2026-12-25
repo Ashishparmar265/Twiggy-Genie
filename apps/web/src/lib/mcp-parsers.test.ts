@@ -6,6 +6,7 @@ import {
   classifyToolOutput,
   extractDishesFromToolOutput,
   extractOrderPreviewFromOutput,
+  extractPlacedOrderFromOutput,
   extractPlacedOrderId,
   findLatestValidPreviewId,
   formatApiErrorMessage,
@@ -359,4 +360,55 @@ test('formatApiErrorMessage extracts Zod validation details when message is omit
     formatApiErrorMessage({ message: 'Explicit error' }, 'Fallback'),
     'Explicit error',
   );
+});
+
+test('extractPlacedOrderFromOutput supports both place_order and nested place_group_order payloads', () => {
+  const direct = extractPlacedOrderFromOutput({
+    content: [
+      {
+        type: 'text',
+        text: JSON.stringify({
+          orderId: 'ord-direct-1',
+          order_id: 'ord-direct-1',
+          status: 'PLACED',
+          etaMins: 22,
+          subtotal: 300,
+          delivery_fee: 30,
+          taxes: 15,
+          totalAmount: 345,
+          total_amount: 345,
+          restaurant: { id: 'R001', name: 'Dosa Plaza' },
+          items: [],
+          timeline: { placedAt: '2026-12-25T10:00:00Z' },
+        }),
+      },
+    ],
+  });
+  assert.equal(direct?.orderId, 'ord-direct-1');
+  assert.equal(direct?.status, 'PLACED');
+
+  const groupedPayload = {
+    structuredContent: {
+      order: {
+        orderId: 'ord-grp-9',
+        order_id: 'ord-grp-9',
+        status: 'PLACED',
+        etaMins: 28,
+        subtotal: 500,
+        delivery_fee: 30,
+        taxes: 25,
+        totalAmount: 555,
+        total_amount: 555,
+        restaurant: { id: 'R001', name: 'Dosa Plaza' },
+        items: [],
+        timeline: { placedAt: '2026-12-25T10:05:00Z' },
+      },
+      group: { share_code: 'TWG123', status: 'PLACED' },
+    },
+  };
+  assert.equal(extractPlacedOrderId(groupedPayload), 'ord-grp-9');
+  const extractedGroupOrder = extractPlacedOrderFromOutput(groupedPayload);
+  assert.equal(extractedGroupOrder?.orderId, 'ord-grp-9');
+  assert.equal(extractedGroupOrder?.totalAmount, 555);
+  assert.equal(extractedGroupOrder?.remainingEtaMins, 28);
 });

@@ -111,11 +111,41 @@ async function main() {
   const loginBody = (await loginRes.json()) as { token: string };
   assert.equal(loginBody.token.startsWith('twg_live_'), true);
 
-  // Old signup token must be invalidated once login rotated token
-  const staleRes = await fetch(`${API_BASE}/api/profile`, {
+  // Multi-session tokens: both signup & login tokens remain valid simultaneously
+  const multiSignupRes = await fetch(`${API_BASE}/api/profile`, {
     headers: { Authorization: `Bearer ${signupBody.token}` },
   });
-  assert.equal(staleRes.status, 401);
+  assert.equal(multiSignupRes.status, 200);
+
+  const multiLoginRes = await fetch(`${API_BASE}/api/profile`, {
+    headers: { Authorization: `Bearer ${loginBody.token}` },
+  });
+  assert.equal(multiLoginRes.status, 200);
+
+  // POST /api/auth/logout revokes ONLY the current token while keeping loginBody.token active
+  const logoutRes = await fetch(`${API_BASE}/api/auth/logout`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${signupBody.token}` },
+  });
+  assert.equal(logoutRes.status, 200);
+
+  const revokedRes = await fetch(`${API_BASE}/api/profile`, {
+    headers: { Authorization: `Bearer ${signupBody.token}` },
+  });
+  assert.equal(revokedRes.status, 401);
+
+  const survivingRes = await fetch(`${API_BASE}/api/profile`, {
+    headers: { Authorization: `Bearer ${loginBody.token}` },
+  });
+  assert.equal(survivingRes.status, 200);
+
+  // Missing restaurant menu must return RESTAURANT_NOT_FOUND (404)
+  const missingMenuRes = await fetch(`${API_BASE}/api/restaurants/R999_NONE/menu`, {
+    headers: { Authorization: `Bearer ${loginBody.token}` },
+  });
+  assert.equal(missingMenuRes.status, 404);
+  const missingMenuJson = (await missingMenuRes.json()) as { error?: string };
+  assert.equal(missingMenuJson.error, 'RESTAURANT_NOT_FOUND');
 
   // 2. Dietary compatibility matrix across real dataset dishes
   // Pick concrete dishes directly from DB by traits (no hardcoded guesses)
@@ -312,6 +342,19 @@ async function main() {
     );
     assert.equal((updated.json.items as Array<{ quantity: number }>)[0].quantity, 2);
 
+    // mode: 'set' sets exact quantity instead of incrementing
+    const setQty = await parseMcpText(
+      await mcp.callTool({ name: 'add_to_cart', arguments: { dish_id: dishB.id, quantity: 1, mode: 'set' } }),
+    );
+    assert.equal((setQty.json.items as Array<{ quantity: number }>)[0].quantity, 1);
+
+    // update_cart_item with quantity=0 removes the item
+    const zeroRemoved = await parseMcpText(
+      await mcp.callTool({ name: 'update_cart_item', arguments: { dish_id: dishB.id, quantity: 0 } }),
+    );
+    assert.equal(zeroRemoved.json.empty, true);
+
+    await mcp.callTool({ name: 'add_to_cart', arguments: { dish_id: dishB.id, quantity: 1 } });
     const removed = await parseMcpText(
       await mcp.callTool({ name: 'remove_from_cart', arguments: { dish_id: dishB.id } }),
     );
@@ -406,6 +449,22 @@ async function main() {
       }),
     );
     const normalOrderId = normalPlaced.json.order_id as string;
+
+    // Verify live simulator transitions PLACED -> ACCEPTED automatically once 10s elapsed
+    await prisma.order.update({
+      where: { id: normalOrderId },
+      data: { statusUpdatedAt: new Date(Date.now() - 12_000) },
+    });
+    let simStatus = 'PLACED';
+    for (let attempt = 0; attempt < 8; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      const tracked = await parseMcpText(
+        await mcp.callTool({ name: 'track_order', arguments: { order_id: normalOrderId } }),
+      );
+      simStatus = String(tracked.json.status);
+      if (simStatus === 'ACCEPTED') break;
+    }
+    assert.equal(simStatus, 'ACCEPTED', `Expected live simulator to advance order to ACCEPTED, got ${simStatus}`);
 
     await prisma.order.update({
       where: { id: normalOrderId },
@@ -519,6 +578,27 @@ async function main() {
   const toolsListBody = await toolsListRes.text();
   assert.equal(toolsListBody.includes('search_restaurants'), true);
   assert.equal(toolsListBody.includes('update_cart_item'), true);
+  assert.equal(toolsListBody.includes('outputSchema'), true);
+  assert.equal(toolsListBody.includes('readOnlyHint'), true);
+
+  // Raw MCP tools/call returns unwrapped structuredContent alongside XML-fenced text
+  const mcpSearchRes = await fetch(`${API_BASE}/mcp`, {
+    method: 'POST',
+    headers: { ...mcpInitHeaders, 'Mcp-Session-Id': mcpSessionId },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 20,
+      method: 'tools/call',
+      params: {
+        name: 'search_restaurants',
+        arguments: { query: 'Dosa Junction 7' },
+      },
+    }),
+  });
+  assert.equal(mcpSearchRes.status, 200);
+  const mcpSearchBody = await mcpSearchRes.text();
+  assert.equal(mcpSearchBody.includes('structuredContent'), true);
+  assert.equal(mcpSearchBody.includes('only we are open'), false);
 
   // Cross-user Mcp-Session-Id hijack must return 403
   const hijackSessionRes = await fetch(`${API_BASE}/mcp`, {
@@ -550,6 +630,338 @@ async function main() {
   });
   assert.equal(afterDelRes.status, 404);
   console.log('  [PASS] Raw Streamable HTTP MCP session lifecycle (initialize, Mcp-Session-Id, 403 isolation, DELETE teardown)');
+
+  // 8. Time & Weather Contextual Suggestions (GET /api/suggestions + strict Jain/allergen safety)
+  const sugUser = await mintEvalUser({
+    diet: 'jain',
+    allergens: ['peanut'],
+    city: 'Mumbai',
+    budget: 800,
+  });
+  const liveSugRes = await fetch(`${API_BASE}/api/suggestions?limit=6`, {
+    headers: { Authorization: `Bearer ${sugUser.token}` },
+  });
+  assert.equal(liveSugRes.status, 200);
+  const liveSug = (await liveSugRes.json()) as {
+    context: {
+      city: string;
+      local_time_ist: string;
+      time_slot: string;
+      weather_condition: string;
+      is_override: boolean;
+    };
+    headline: string;
+    headline_hinglish: string;
+    suggestions: Array<{
+      id: string;
+      diet_type: string;
+      is_jain: boolean;
+      allergens: string[];
+    }>;
+  };
+  assert.equal(liveSug.context.city, 'Mumbai');
+  assert.equal(liveSug.context.is_override, false);
+  assert.equal(typeof liveSug.headline_hinglish, 'string');
+  assert.equal(liveSug.suggestions.length > 0, true);
+  for (const s of liveSug.suggestions) {
+    assert.equal(s.diet_type, 'veg');
+    assert.equal(s.is_jain, true);
+    assert.equal(s.allergens.includes('peanut'), false);
+  }
+
+  for (const [weather, slot] of [
+    ['rainy', 'evening_snack'],
+    ['hot', 'lunch'],
+    ['cold', 'dinner'],
+  ] as const) {
+    const ovRes = await fetch(
+      `${API_BASE}/api/suggestions?weather_override=${weather}&time_slot_override=${slot}&limit=4`,
+      { headers: { Authorization: `Bearer ${sugUser.token}` } },
+    );
+    assert.equal(ovRes.status, 200);
+    const ov = (await ovRes.json()) as {
+      context: { weather_condition: string; time_slot: string; is_override: boolean };
+      suggestions: Array<{ is_jain: boolean; allergens: string[] }>;
+    };
+    assert.equal(ov.context.weather_condition, weather);
+    assert.equal(ov.context.time_slot, slot);
+    assert.equal(ov.context.is_override, true);
+    assert.equal(ov.suggestions.length > 0, true);
+    for (const s of ov.suggestions) {
+      assert.equal(s.is_jain, true);
+      assert.equal(s.allergens.includes('peanut'), false);
+    }
+  }
+  console.log('  [PASS] Weather & Time-of-Day suggestions (live IST + rainy/hot/cold overrides + Jain/allergen safety)');
+
+  // 9. Collaborative Group Order Lifecycle (REST + Friend Token + SSE + Split + Lock + MCP Preview/Place)
+  const grpHost = await mintEvalUser({
+    diet: 'veg',
+    allergens: ['peanut'],
+    city: 'Bengaluru',
+    budget: 800,
+  });
+  const grpHostHeaders = {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${grpHost.token}`,
+  };
+
+  const createGrpRes = await fetch(`${API_BASE}/api/group-orders`, {
+    method: 'POST',
+    headers: grpHostHeaders,
+    body: JSON.stringify({ title: 'Team E2E Feast' }),
+  });
+  assert.equal(createGrpRes.status, 201);
+  const createdGrp = (await createGrpRes.json()) as {
+    share_code: string;
+    share_path: string;
+    status: string;
+  };
+  assert.equal(createdGrp.status, 'OPEN');
+
+  const mineRes = await fetch(`${API_BASE}/api/group-orders/mine`, {
+    headers: { Authorization: `Bearer ${grpHost.token}` },
+  });
+  assert.equal(mineRes.status, 200);
+  const mineJson = (await mineRes.json()) as {
+    group_orders: Array<{ share_code: string }>;
+  };
+  assert.equal(
+    mineJson.group_orders.some((g) => g.share_code === createdGrp.share_code),
+    true,
+  );
+
+  // Open Group SSE Stream
+  const grpTicketRes = await fetch(
+    `${API_BASE}/api/group-orders/${createdGrp.share_code}/events/ticket`,
+    { method: 'POST' },
+  );
+  assert.equal(grpTicketRes.status, 200);
+  const { ticket: grpTicket } = (await grpTicketRes.json()) as { ticket: string };
+  const grpSseRes = await fetch(
+    `${API_BASE}/api/group-orders/${createdGrp.share_code}/stream?ticket=${encodeURIComponent(grpTicket)}`,
+  );
+  assert.equal(grpSseRes.status, 200);
+  const grpReader = grpSseRes.body!.getReader();
+  const grpSseEvents: Array<{ event: string; data: Record<string, unknown> }> = [];
+  const grpDecoder = new TextDecoder();
+  let grpBuf = '';
+  const grpSseLoop = (async () => {
+    try {
+      while (true) {
+        const { value, done } = await grpReader.read();
+        if (done) break;
+        grpBuf += grpDecoder.decode(value, { stream: true });
+        const blocks = grpBuf.split('\n\n');
+        grpBuf = blocks.pop() ?? '';
+        for (const block of blocks) {
+          const evLine = block.split('\n').find((l) => l.startsWith('event:'));
+          const dataLine = block.split('\n').find((l) => l.startsWith('data:'));
+          if (evLine && dataLine) {
+            grpSseEvents.push({
+              event: evLine.slice(6).trim(),
+              data: JSON.parse(dataLine.slice(5).trim()) as Record<string, unknown>,
+            });
+          }
+        }
+      }
+    } catch {
+      // Closed at end of test
+    }
+  })();
+
+  // Friend joins via public share link without an account
+  const joinRes = await fetch(
+    `${API_BASE}/api/group-orders/${createdGrp.share_code}/join`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ display_name: 'Rohan Guest' }),
+    },
+  );
+  assert.equal(joinRes.status, 201);
+  const joined = (await joinRes.json()) as {
+    participant_id: string;
+    participant_token: string;
+    is_host: boolean;
+  };
+  assert.equal(joined.is_host, false);
+  const friendHeaders = {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${joined.participant_token}`,
+  };
+
+  // Browse city-scoped restaurants & pick 2 distinct open restaurants dynamically
+  const grpRestRes = await fetch(
+    `${API_BASE}/api/group-orders/${createdGrp.share_code}/restaurants`,
+  );
+  assert.equal(grpRestRes.status, 200);
+  const grpRestJson = (await grpRestRes.json()) as {
+    restaurants: Array<{ id: string; dishes: Array<{ id: string; price: number }> }>;
+  };
+  assert.equal(grpRestJson.restaurants.length >= 2, true);
+  const hostRest = grpRestJson.restaurants[0]!;
+  const otherRest = grpRestJson.restaurants[1]!;
+
+  const grpMenuRes = await fetch(
+    `${API_BASE}/api/group-orders/${createdGrp.share_code}/restaurants/${hostRest.id}/menu`,
+  );
+  assert.equal(grpMenuRes.status, 200);
+  const grpMenuJson = (await grpMenuRes.json()) as {
+    dishes: Array<{ id: string; price: number }>;
+  };
+  assert.equal(grpMenuJson.dishes.length >= 1, true);
+
+  const hostDishId = grpMenuJson.dishes[0]!.id;
+  const friendDishId = grpMenuJson.dishes[1]?.id ?? grpMenuJson.dishes[0]!.id;
+
+  // Host adds first item -> locks restaurant on group
+  const hostAddRes = await fetch(
+    `${API_BASE}/api/group-orders/${createdGrp.share_code}/items`,
+    {
+      method: 'POST',
+      headers: grpHostHeaders,
+      body: JSON.stringify({ dish_id: hostDishId, quantity: 1, note: 'Extra chutney' }),
+    },
+  );
+  assert.equal(hostAddRes.status, 200);
+  const hostAddedGroup = (await hostAddRes.json()) as {
+    items: Array<{ id: string; participant_id: string }>;
+  };
+  const hostItemId = hostAddedGroup.items[0]!.id;
+
+  // Friend cannot add from another restaurant (409 CART_RESTAURANT_CONFLICT) or mutate host's item (403)
+  const conflictAdd = await fetch(
+    `${API_BASE}/api/group-orders/${createdGrp.share_code}/items`,
+    {
+      method: 'POST',
+      headers: friendHeaders,
+      body: JSON.stringify({ dish_id: otherRest.dishes[0]!.id, quantity: 1 }),
+    },
+  );
+  assert.equal(conflictAdd.status, 409);
+
+  const forbiddenPatch = await fetch(
+    `${API_BASE}/api/group-orders/${createdGrp.share_code}/items/${hostItemId}`,
+    {
+      method: 'PATCH',
+      headers: friendHeaders,
+      body: JSON.stringify({ quantity: 5 }),
+    },
+  );
+  assert.equal(forbiddenPatch.status, 403);
+
+  // Friend adds item from host's restaurant & marks Ready
+  const friendAddRes = await fetch(
+    `${API_BASE}/api/group-orders/${createdGrp.share_code}/items`,
+    {
+      method: 'POST',
+      headers: friendHeaders,
+      body: JSON.stringify({ dish_id: friendDishId, quantity: 2 }),
+    },
+  );
+  assert.equal(friendAddRes.status, 200);
+  const splitGroup = (await friendAddRes.json()) as {
+    delivery_fee: number;
+    taxes: number;
+    total_amount: number;
+    participants: Array<{
+      share_delivery_fee: number;
+      share_taxes: number;
+      share_total: number;
+    }>;
+  };
+  assert.equal(
+    splitGroup.participants.reduce((s, p) => s + p.share_delivery_fee, 0),
+    splitGroup.delivery_fee,
+  );
+  assert.equal(
+    splitGroup.participants.reduce((s, p) => s + p.share_taxes, 0),
+    splitGroup.taxes,
+  );
+  assert.equal(
+    splitGroup.participants.reduce((s, p) => s + p.share_total, 0),
+    splitGroup.total_amount,
+  );
+
+  const readyRes = await fetch(
+    `${API_BASE}/api/group-orders/${createdGrp.share_code}/ready`,
+    {
+      method: 'POST',
+      headers: friendHeaders,
+      body: JSON.stringify({ is_ready: true }),
+    },
+  );
+  assert.equal(readyRes.status, 200);
+
+  // Host locks group -> friend edits rejected (409)
+  const lockRes = await fetch(
+    `${API_BASE}/api/group-orders/${createdGrp.share_code}/lock`,
+    {
+      method: 'POST',
+      headers: grpHostHeaders,
+      body: JSON.stringify({ locked: true }),
+    },
+  );
+  assert.equal(lockRes.status, 200);
+  const lockedAddRes = await fetch(
+    `${API_BASE}/api/group-orders/${createdGrp.share_code}/items`,
+    {
+      method: 'POST',
+      headers: friendHeaders,
+      body: JSON.stringify({ dish_id: friendDishId, quantity: 1 }),
+    },
+  );
+  assert.equal(lockedAddRes.status, 409);
+
+  // Host previews & places the locked group order over live MCP (verifying outputSchema + checkout)
+  const grpMcp = await openMcp(grpHost.token);
+  try {
+    const grpPreview = await parseMcpText(
+      await grpMcp.callTool({
+        name: 'preview_group_order',
+        arguments: {
+          share_code: createdGrp.share_code,
+          delivery_instructions: 'Ring bell twice',
+        },
+      }),
+    );
+    assert.equal(grpPreview.isError, false);
+    assert.equal(typeof grpPreview.json.confirmation_id, 'string');
+    assert.equal(typeof grpPreview.json.exceeds_budget, 'boolean');
+
+    const grpPlace = await parseMcpText(
+      await grpMcp.callTool({
+        name: 'place_group_order',
+        arguments: {
+          share_code: createdGrp.share_code,
+          confirmation_id: grpPreview.json.confirmation_id,
+          high_value_confirmed: Boolean(grpPreview.json.requires_high_value_ack),
+        },
+      }),
+    );
+    assert.equal(grpPlace.isError, false);
+    const placedGrpOrder = grpPlace.json.order as { orderId: string; status: string };
+    const placedGrpState = grpPlace.json.group as { status: string };
+    assert.equal(placedGrpOrder.status, 'PLACED');
+    assert.equal(placedGrpState.status, 'PLACED');
+
+    await grpMcp.callTool({
+      name: 'cancel_order',
+      arguments: { order_id: placedGrpOrder.orderId, reason: 'E2E cleanup' },
+    });
+  } finally {
+    await grpMcp.close();
+  }
+
+  await new Promise((r) => setTimeout(r, 300));
+  const grpEventNames = new Set(grpSseEvents.map((e) => e.event));
+  assert.equal(grpEventNames.has('connected'), true);
+  assert.equal(grpEventNames.has('group.updated'), true);
+  assert.equal(grpEventNames.has('order.updated'), true);
+  await grpReader.cancel();
+  await grpSseLoop;
+  console.log('  [PASS] Group order REST, friend token, proportional bill split, lock, SSE & MCP checkout');
 
   console.log('\nALL COMPREHENSIVE LIVE E2E SCENARIOS PASSED!');
 }

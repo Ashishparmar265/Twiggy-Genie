@@ -10,6 +10,7 @@ import { handleMcpDelete, handleMcpGet, handleMcpPost } from './mcp/server';
 import { authRouter } from './routes/auth.routes';
 import { commerceRouter } from './routes/commerce.routes';
 import { eventsRouter } from './routes/events.routes';
+import { groupOrdersRouter } from './routes/group-orders.routes';
 import { profileRouter } from './routes/profile.routes';
 
 export function createApp(): Express {
@@ -46,6 +47,7 @@ export function createApp(): Express {
   app.use('/api', authRouter);
   app.use('/api', profileRouter);
   app.use('/api', commerceRouter);
+  app.use('/api', groupOrdersRouter);
   app.use('/api', eventsRouter);
 
   app.post('/mcp', (req, res, next) => {

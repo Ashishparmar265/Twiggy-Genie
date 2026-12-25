@@ -5,6 +5,9 @@ import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import {
   CITY_DEFAULT_COORDS,
+  calculateEtaMins,
+  calculatePricing,
+  evaluateDishSafety,
   normalizeAllergens,
   sanitizeUntrustedText,
 } from '@twiggy/shared';
@@ -78,7 +81,6 @@ export async function seedDatabase() {
           name: r.name,
           city: r.city,
           cuisine: r.cuisine,
-          cuisines: [r.cuisine],
           rating: r.rating,
           lat: r.lat,
           lng: r.lng,
@@ -93,7 +95,6 @@ export async function seedDatabase() {
           name: r.name,
           city: r.city,
           cuisine: r.cuisine,
-          cuisines: [r.cuisine],
           rating: r.rating,
           lat: r.lat,
           lng: r.lng,
@@ -148,6 +149,7 @@ export async function seedDatabase() {
   // Seed demo user for interactive testing and G2 Preference Memory
   const demoCoords = CITY_DEFAULT_COORDS.Bengaluru;
   const demoToken = 'twg_demo_bengaluru_veg_user_token';
+  const demoTokenHash = hashToken(demoToken);
   const demoUser = await prisma.user.upsert({
     where: { email: 'demo@twiggy.dev' },
     update: {},
@@ -162,49 +164,135 @@ export async function seedDatabase() {
       diet: 'veg',
       allergens: ['peanut'],
       budget: 500,
-      tokenHash: hashToken(demoToken),
       isEval: false,
     },
   });
 
-  // Seed lightweight past delivered order history for demo user (for G2 Preference Memory)
+  const tokenExpiresAt = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000);
+  await prisma.userToken.upsert({
+    where: { tokenHash: demoTokenHash },
+    update: {
+      userId: demoUser.id,
+      tokenType: 'web',
+      label: 'Seed Demo Token',
+      revokedAt: null,
+      expiresAt: tokenExpiresAt,
+    },
+    create: {
+      userId: demoUser.id,
+      tokenHash: demoTokenHash,
+      tokenType: 'web',
+      label: 'Seed Demo Token',
+      expiresAt: tokenExpiresAt,
+    },
+  });
+
+  // Seed 4 realistic delivered Bengaluru veg/peanut-free orders for G2 Preference Memory
   const existingOrders = await prisma.order.count({
     where: { userId: demoUser.id },
   });
   if (existingOrders === 0) {
-    const sampleDish = await prisma.dish.findUnique({
-      where: { id: 'D0001' },
-      include: { restaurant: true },
-    });
-    if (sampleDish) {
-      const now = new Date();
-      await prisma.order.create({
-        data: {
-          userId: demoUser.id,
-          restaurantId: sampleDish.restaurantId,
-          confirmationId: crypto.randomUUID(),
-          itemsSnapshot: [
-            {
-              dishId: sampleDish.id,
-              dishName: sampleDish.name,
-              quantity: 1,
-              unitPrice: sampleDish.price,
-            },
-          ],
-          subtotal: sampleDish.price,
-          deliveryFee: 30,
-          taxes: Math.round(sampleDish.price * 0.05),
-          totalAmount:
-            sampleDish.price + 30 + Math.round(sampleDish.price * 0.05),
-          status: 'DELIVERED',
-          etaMins: 22,
-          placedAt: new Date(now.getTime() - 86_400_000),
-          acceptedAt: new Date(now.getTime() - 86_390_000),
-          preparingAt: new Date(now.getTime() - 86_375_000),
-          outForDeliveryAt: new Date(now.getTime() - 86_355_000),
-          deliveredAt: new Date(now.getTime() - 86_335_000),
-          statusUpdatedAt: new Date(now.getTime() - 86_335_000),
+    const candidateDishes = await prisma.dish.findMany({
+      where: {
+        isAvailable: true,
+        dietType: 'veg',
+        restaurant: {
+          city: demoCoords.city,
+          isOpen: true,
         },
+      },
+      include: { restaurant: true },
+      orderBy: [{ rating: 'desc' }, { id: 'asc' }],
+      take: 100,
+    });
+
+    const selectedDishes: typeof candidateDishes = [];
+    const seenRestaurants = new Set<string>();
+    for (const dish of candidateDishes) {
+      const safety = evaluateDishSafety(
+        {
+          city: demoUser.city,
+          diet: demoUser.diet,
+          allergens: demoUser.allergens,
+        },
+        dish,
+        dish.restaurant,
+      );
+      if (!safety.safe) continue;
+      if (!seenRestaurants.has(dish.restaurantId)) {
+        seenRestaurants.add(dish.restaurantId);
+        selectedDishes.push(dish);
+      }
+      if (selectedDishes.length >= 4) break;
+    }
+
+    const now = Date.now();
+    const dayOffsets = [5, 3, 2, 1];
+    for (let i = 0; i < selectedDishes.length; i++) {
+      const dish = selectedDishes[i]!;
+      const offsetMs = (dayOffsets[i] ?? i + 1) * 86_400_000;
+      const placedAt = new Date(now - offsetMs);
+      const quantity = i % 2 === 0 ? 1 : 2;
+      const pricing = calculatePricing([
+        { unitPrice: dish.price, quantity },
+      ]);
+      const etaMins = calculateEtaMins(
+        dish.prepTimeMins,
+        demoUser.lat,
+        demoUser.lng,
+        dish.restaurant.lat,
+        dish.restaurant.lng,
+      );
+      const itemsSnapshot = [
+        {
+          dishId: dish.id,
+          dishName: dish.name,
+          quantity,
+          unitPrice: dish.price,
+        },
+      ];
+
+      await prisma.$transaction(async (tx) => {
+        const confirmation = await tx.orderConfirmation.create({
+          data: {
+            userId: demoUser.id,
+            restaurantId: dish.restaurantId,
+            cartSnapshot: {
+              restaurantId: dish.restaurantId,
+              restaurantName: dish.restaurant.name,
+              cuisine: dish.restaurant.cuisine,
+              items: itemsSnapshot,
+            },
+            subtotal: pricing.subtotal,
+            deliveryFee: pricing.deliveryFee,
+            taxes: pricing.taxes,
+            totalAmount: pricing.totalAmount,
+            requiresHighValueAck: pricing.requiresHighValueAck,
+            expiresAt: new Date(placedAt.getTime() + 300_000),
+            used: true,
+          },
+        });
+
+        await tx.order.create({
+          data: {
+            userId: demoUser.id,
+            restaurantId: dish.restaurantId,
+            confirmationId: confirmation.id,
+            itemsSnapshot,
+            subtotal: pricing.subtotal,
+            deliveryFee: pricing.deliveryFee,
+            taxes: pricing.taxes,
+            totalAmount: pricing.totalAmount,
+            status: 'DELIVERED',
+            etaMins,
+            placedAt,
+            acceptedAt: new Date(placedAt.getTime() + 10_000),
+            preparingAt: new Date(placedAt.getTime() + 25_000),
+            outForDeliveryAt: new Date(placedAt.getTime() + 45_000),
+            deliveredAt: new Date(placedAt.getTime() + 65_000),
+            statusUpdatedAt: new Date(placedAt.getTime() + 65_000),
+          },
+        });
       });
     }
   }

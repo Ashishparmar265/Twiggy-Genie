@@ -49,7 +49,10 @@ export function percentile(values: number[], p: number): number {
   return Math.round(sorted[idx]);
 }
 
-export function resolveEvalModel(providerOverride?: string): {
+export function resolveEvalModel(
+  providerOverride?: string,
+  modelOverride?: string,
+): {
   provider: string;
   modelId: string;
   model: LanguageModel;
@@ -73,9 +76,10 @@ export function resolveEvalModel(providerOverride?: string): {
     if (!key) throw new Error('OPENAI_API_KEY is missing.');
     const openai = createOpenAI({ apiKey: key });
     const modelId =
-      provider === 'openai' && process.env.LLM_MODEL && !process.env.LLM_MODEL.includes('gemini')
+      modelOverride ??
+      (provider === 'openai' && process.env.LLM_MODEL && !process.env.LLM_MODEL.includes('gemini')
         ? process.env.LLM_MODEL
-        : 'gpt-4o-mini';
+        : 'gpt-4o-mini');
     return {
       provider: 'openai',
       modelId,
@@ -96,9 +100,10 @@ export function resolveEvalModel(providerOverride?: string): {
     if (!key) throw new Error('GROQ_API_KEY is missing.');
     const groq = createGroq({ apiKey: key });
     const modelId =
-      provider === 'groq' && process.env.LLM_MODEL && !process.env.LLM_MODEL.includes('gemini')
+      modelOverride ??
+      (provider === 'groq' && process.env.LLM_MODEL && !process.env.LLM_MODEL.includes('gemini')
         ? process.env.LLM_MODEL
-        : 'llama-3.3-70b-versatile';
+        : 'llama-3.3-70b-versatile');
     return {
       provider: 'groq',
       modelId,
@@ -116,7 +121,7 @@ export function resolveEvalModel(providerOverride?: string): {
     );
   }
   const google = createGoogleGenerativeAI({ apiKey: googleKey });
-  const modelId = process.env.LLM_MODEL || 'gemini-3.5-flash-lite';
+  const modelId = modelOverride ?? process.env.LLM_MODEL ?? 'gemini-3.1-flash-lite';
   return {
     provider: 'gemini',
     modelId,

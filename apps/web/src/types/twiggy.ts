@@ -1,4 +1,9 @@
-import type { OrderStatus, UserDiet } from '@twiggy/shared';
+import type {
+  OrderStatus,
+  TimeSlot,
+  UserDiet,
+  WeatherCondition,
+} from '@twiggy/shared';
 
 export interface UserProfile {
   id: string;
@@ -155,6 +160,7 @@ export interface RestaurantSearchCardItem {
 }
 
 export interface OrderPreviewPayload {
+  share_code?: string;
   confirmation_id: string;
   expires_at: string;
   restaurant: {
@@ -182,4 +188,85 @@ export interface OrderPreviewPayload {
   budget_warning: boolean;
   budget_warning_message?: string | null;
   user_budget: number;
+}
+
+export interface ContextualSuggestionItem extends DishCardItem {
+  restaurant_id: string;
+  restaurant_name: string;
+  restaurant_cuisine: string;
+  restaurant_rating: number;
+  eta_mins: number;
+  reason: string;
+  reason_hinglish: string;
+}
+
+export interface ContextualSuggestionsPayload {
+  context: {
+    city: string;
+    local_time_ist: string;
+    time_slot: TimeSlot;
+    time_label: string;
+    weather_condition: WeatherCondition;
+    temp_c: number;
+    weather_description: string;
+    is_live_weather: boolean;
+    is_override: boolean;
+  };
+  headline: string;
+  headline_hinglish: string;
+  suggestions: ContextualSuggestionItem[];
+}
+
+export interface GroupParticipantView {
+  id: string;
+  display_name: string;
+  is_host: boolean;
+  is_ready: boolean;
+  item_count: number;
+  subtotal: number;
+  share_delivery_fee: number;
+  share_taxes: number;
+  share_total: number;
+}
+
+export interface GroupCartItemView {
+  id: string;
+  participant_id: string;
+  participant_name: string;
+  dish_id: string;
+  name: string;
+  quantity: number;
+  unit_price: number;
+  line_total: number;
+  diet_type: string;
+  is_jain: boolean;
+  allergens: string[];
+  note: string | null;
+}
+
+export interface GroupOrderSummary {
+  id: string;
+  share_code: string;
+  title: string;
+  city: string;
+  status: 'OPEN' | 'LOCKED' | 'PLACED' | 'CANCELLED' | 'EXPIRED';
+  expires_at: string;
+  host_name: string;
+  restaurant: {
+    id: string;
+    name: string;
+    city: string;
+    cuisine: string;
+    is_open: boolean;
+  } | null;
+  participants: GroupParticipantView[];
+  items: GroupCartItemView[];
+  subtotal: number;
+  delivery_fee: number;
+  taxes: number;
+  total_amount: number;
+  eta_mins: number | null;
+  requires_high_value_ack: boolean;
+  host_safety_warnings: string[];
+  linked_order: OrderSummary | null;
 }

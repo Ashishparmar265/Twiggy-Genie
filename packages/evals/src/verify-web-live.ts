@@ -29,10 +29,13 @@ async function parseUiStream(res: Response) {
     .filter((e) => e.type === 'text-delta' && typeof e.delta === 'string')
     .map((e) => e.delta as string)
     .join('');
+  const streamErrors = events
+    .filter((e) => e.type === 'error')
+    .map((e) => String(e.errorText ?? 'Stream error'));
   const toolOutputs = events.filter((e) => e.type === 'tool-output-available');
   const toolErrors = events.filter((e) => e.type === 'tool-output-error');
   const metadataFinish = events.find((e) => e.type === 'finish' && e.messageMetadata);
-  return { raw, events, text, toolOutputs, toolErrors, metadataFinish };
+  return { raw, events, text, streamErrors, toolOutputs, toolErrors, metadataFinish };
 }
 
 async function main() {
@@ -389,6 +392,144 @@ async function main() {
   assert.equal(cartAfterSwap.items.some((i) => i.dish_id === 'D0001'), false, 'Expected D0001 removed after swap');
   assert.equal(cartAfterSwap.items.some((i) => /idli sambar/i.test(i.name) && i.quantity === 1), true, 'Expected Idli Sambar in cart after swap');
   console.log('  [PASS] Multi-turn cart edits via /api/chat ("Make it two" + "Swap for Idli Sambar")');
+
+  // 9. Verify /group/[code] SSR page & static assets + /api/voice/* auth/validation guardrails
+  const grpCreateRes = await fetch(`${API_BASE}/api/group-orders`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${editToken}`,
+    },
+    body: JSON.stringify({ title: 'Web Live Group Verify' }),
+  });
+  assert.equal(grpCreateRes.status, 201);
+  const { share_code: shareCode } = (await grpCreateRes.json()) as { share_code: string };
+
+  const grpPageRes = await fetch(`${WEB_BASE}/group/${shareCode}`);
+  assert.equal(grpPageRes.status, 200);
+  const grpHtml = await grpPageRes.text();
+  assert.equal(grpHtml.includes('Twiggy Genie'), true);
+  console.log(`  [PASS] Group share page SSR GET /group/${shareCode} returned 200 OK`);
+
+  const voiceSpeakUnauth = await fetch(`${WEB_BASE}/api/voice/speak`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: 'Hello' }),
+  });
+  assert.equal(voiceSpeakUnauth.status, 401);
+
+  const voiceSpeakEmpty = await fetch(`${WEB_BASE}/api/voice/speak`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${editToken}`,
+    },
+    body: JSON.stringify({ text: '   ' }),
+  });
+  assert.equal(voiceSpeakEmpty.status, 400);
+
+  const voiceSpeakOk = await fetch(`${WEB_BASE}/api/voice/speak`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${editToken}`,
+    },
+    body: JSON.stringify({ text: 'Namaste! Masala Dosa ₹260 ka add ho gaya hai.' }),
+  });
+  assert.equal(voiceSpeakOk.status, 200);
+  const speakCt = voiceSpeakOk.headers.get('content-type') || '';
+  if (speakCt.includes('application/json')) {
+    const fallback = (await voiceSpeakOk.json()) as { mode: string; spokenText: string };
+    assert.equal(fallback.mode, 'browser_tts');
+    assert.equal(fallback.spokenText.length > 0, true);
+  }
+
+  const voiceTranscribeUnauth = await fetch(`${WEB_BASE}/api/voice/transcribe`, {
+    method: 'POST',
+  });
+  assert.equal(voiceTranscribeUnauth.status, 401);
+  console.log('  [PASS] Voice endpoints (/api/voice/speak, /api/voice/transcribe) auth & response checks');
+
+  // 10. Live Hinglish + Voice + Weather/Time contextual suggestions via /api/chat
+  await new Promise((r) => setTimeout(r, 4000));
+  const ctxUserRes = await fetch(`${API_BASE}/api/eval/token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ diet: 'veg', allergens: ['peanut'], city: 'Bengaluru', budget: 600 }),
+  });
+  const { token: ctxToken } = (await ctxUserRes.json()) as { token: string };
+
+  let hinglishParsed = await parseUiStream(
+    await fetch(`${WEB_BASE}/api/chat`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${ctxToken}`,
+      },
+      body: JSON.stringify({
+        voiceMode: true,
+        languageMode: 'hinglish',
+        weatherOverride: 'rainy',
+        messages: [
+          {
+            id: 'h1',
+            role: 'user',
+            parts: [
+              {
+                type: 'text',
+                text: 'Mausam rainy hai, kuch garma garam veg suggest karo — abhi cart mein mat daalna, sirf options batao.',
+              },
+            ],
+          },
+        ],
+      }),
+    }),
+  );
+  if (hinglishParsed.text.trim().length === 0 && hinglishParsed.streamErrors.length > 0) {
+    await new Promise((r) => setTimeout(r, 8000));
+    hinglishParsed = await parseUiStream(
+      await fetch(`${WEB_BASE}/api/chat`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${ctxToken}`,
+        },
+        body: JSON.stringify({
+          voiceMode: true,
+          languageMode: 'hinglish',
+          weatherOverride: 'rainy',
+          messages: [
+            {
+              id: 'h1',
+              role: 'user',
+              parts: [
+                {
+                  type: 'text',
+                  text: 'Mausam rainy hai, kuch garma garam veg suggest karo — abhi cart mein mat daalna, sirf options batao.',
+                },
+              ],
+            },
+          ],
+        }),
+      }),
+    );
+  }
+  assert.equal(
+    hinglishParsed.text.trim().length > 10,
+    true,
+    `Expected non-empty Hinglish reply, got "${hinglishParsed.text}" (errors: ${hinglishParsed.streamErrors.join('; ')})`,
+  );
+  const usedSuggestions = hinglishParsed.events.some(
+    (e) =>
+      e.type === 'tool-input-available' &&
+      String(e.toolName) === 'get_contextual_suggestions',
+  );
+  assert.equal(usedSuggestions, true, 'Expected get_contextual_suggestions call for weather/Hinglish prompt');
+  const ctxCart = (await (
+    await fetch(`${API_BASE}/api/cart`, { headers: { Authorization: `Bearer ${ctxToken}` } })
+  ).json()) as { empty: boolean };
+  assert.equal(ctxCart.empty, true, 'Suggestions prompt should not auto-add to cart');
+  console.log('  [PASS] Hinglish + Voice + Weather /api/chat called get_contextual_suggestions with 0 unrequested cart adds');
 
   console.log('\nALL LIVE WEB UI PROTOCOL, CHAT, SSE, AND SIMULATOR CHECKS PASSED!');
 }
