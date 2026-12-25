@@ -19,6 +19,7 @@ import { FssaiBadge } from './FssaiBadge';
 
 interface DishCardListProps {
   dishes: DishCardItem[];
+  currentCity?: string;
   onAddDish?: (dishId: string, replaceCart?: boolean) => Promise<void>;
   onViewMenu?: (restaurantId: string, restaurantName: string) => void;
 }
@@ -34,6 +35,7 @@ function spiceLabel(level: number): string {
 
 export function DishCardList({
   dishes,
+  currentCity,
   onAddDish,
   onViewMenu,
 }: DishCardListProps) {
@@ -156,7 +158,12 @@ export function DishCardList({
         {processedDishes.map((dish) => {
           const isClosed = dish.restaurant_is_open === false;
           const isBlocked = dish.is_safe === false || dish.is_available === false;
-          const disabled = isClosed || isBlocked;
+          const isOtherCity = Boolean(
+            currentCity &&
+              dish.restaurant_city &&
+              currentCity.toLowerCase() !== dish.restaurant_city.toLowerCase(),
+          );
+          const disabled = isClosed || isBlocked || isOtherCity;
           const isAdding = addingId === dish.id;
           const isAdded = Boolean(addedIds[dish.id]);
           const cardError = errorById[dish.id];
@@ -207,6 +214,10 @@ export function DishCardList({
                   {isClosed ? (
                     <span className="rounded-full bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 shrink-0">
                       Closed
+                    </span>
+                  ) : isOtherCity ? (
+                    <span className="rounded-full bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 shrink-0">
+                      {dish.restaurant_city}
                     </span>
                   ) : isBlocked ? (
                     <span className="rounded-full bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-700 shrink-0">

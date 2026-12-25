@@ -66,6 +66,7 @@ export function OrderStepperCard({
 
   return (
     <div
+      data-order-id={order.orderId}
       className={`rounded-2xl border transition-all ${
         highlighted
           ? 'ring-2 ring-[#FC8019]/50 border-[#FC8019]'
@@ -184,6 +185,12 @@ export function OrderStepperCard({
               </span>
             </div>
           ))}
+        </div>
+      )}
+
+      {isCancelled && order.cancellation_reason && (
+        <div className="text-[11px] text-rose-800 bg-rose-100/60 border border-rose-200 rounded-lg px-2.5 py-1.5">
+          Reason: {order.cancellation_reason}
         </div>
       )}
 

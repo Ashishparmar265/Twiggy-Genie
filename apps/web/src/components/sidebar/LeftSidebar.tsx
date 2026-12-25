@@ -109,6 +109,7 @@ export function LeftSidebar({
         <OrderHistory
           orders={orders}
           history={history}
+          currentCity={profile.city}
           selectedOrderId={selectedOrderId}
           onSelectOrder={(id) => {
             onSelectOrder(id);

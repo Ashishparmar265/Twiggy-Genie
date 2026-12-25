@@ -7,6 +7,7 @@ import { Mic, MicOff, Send, Square } from 'lucide-react';
 import { useOrderStatusSSE } from '@/hooks/useOrderStatusSSE';
 import { useVoiceInput } from '@/hooks/useVoiceInput';
 import type { LlmProviderName } from '@/lib/llm';
+import { sanitizeMessagesForReplay } from '@/lib/mcp-parsers';
 import type {
   GenieMessageMetadata,
   OrderPreviewPayload,
@@ -111,7 +112,7 @@ export function GenieWorkspace({
       if (!saved) return;
       const parsed = JSON.parse(saved) as UIMessage<GenieMessageMetadata>[];
       if (Array.isArray(parsed) && parsed.length > 0) {
-        setMessages(parsed);
+        setMessages(sanitizeMessagesForReplay(parsed));
       }
     } catch {
       // Ignore corrupted localStorage entries
@@ -123,13 +124,13 @@ export function GenieWorkspace({
     if (isBusy || hydratedProfileIdRef.current !== profile.id) return;
     try {
       const key = chatStorageKey(profile.id);
-      if (messages.length === 0) {
+      const cleaned = sanitizeMessagesForReplay(
+        messages.slice(-MAX_PERSISTED_MESSAGES),
+      );
+      if (cleaned.length === 0) {
         window.localStorage.removeItem(key);
       } else {
-        window.localStorage.setItem(
-          key,
-          JSON.stringify(messages.slice(-MAX_PERSISTED_MESSAGES)),
-        );
+        window.localStorage.setItem(key, JSON.stringify(cleaned));
       }
     } catch {
       // Ignore quota errors
@@ -234,6 +235,7 @@ export function GenieWorkspace({
         <MessageStream
           messages={messages}
           profile={profile}
+          cart={cart}
           history={history}
           ordersById={ordersById}
           isBusy={isBusy}
@@ -277,7 +279,10 @@ export function GenieWorkspace({
               <input
                 type="text"
                 value={inputText}
-                onChange={(e) => setInputText(e.target.value)}
+                onChange={(e) => {
+                  if (voice.voiceError) voice.clearVoiceError();
+                  setInputText(e.target.value);
+                }}
                 placeholder={`Ask Genie for food in ${profile.city} (English or Hinglish)...`}
                 className="flex-1 bg-transparent py-1.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none min-w-0"
               />

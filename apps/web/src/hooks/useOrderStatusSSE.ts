@@ -57,7 +57,14 @@ export function useOrderStatusSSE({ apiBase, token }: UseOrderStatusSSEOptions) 
           method: 'POST',
           headers: { Authorization: `Bearer ${token}` },
         });
-        if (!ticketRes.ok || cancelled) return;
+        if (cancelled) return;
+        if (!ticketRes.ok) {
+          setSseConnected(false);
+          if (ticketRes.status !== 401 && ticketRes.status !== 403) {
+            reconnectTimer = setTimeout(connectSse, 3000);
+          }
+          return;
+        }
         const { ticket } = (await ticketRes.json()) as { ticket: string };
         if (cancelled) return;
 

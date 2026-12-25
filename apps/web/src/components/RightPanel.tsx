@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Radio, ShoppingBag, X } from 'lucide-react';
 import type { CartSummary, OrderSummary } from '@/types/twiggy';
 import { LiveCartPanel } from './panel/LiveCartPanel';
@@ -40,12 +40,25 @@ export function RightPanel({
   onPreviewCheckout,
   onCancelOrder,
 }: RightPanelProps) {
+  const panelRef = useRef<HTMLDivElement>(null);
   const hasActiveOrder = orders.some((o) => ACTIVE_ORDER_STATUSES.has(o.status));
   const cartIsEmpty = !cart || cart.empty;
   const prioritizeOrders = cartIsEmpty && hasActiveOrder;
 
+  useEffect(() => {
+    if (!highlightedOrderId || !panelRef.current) return;
+    const escapedId = highlightedOrderId.replace(/"/g, '\\"');
+    const target = panelRef.current.querySelector(
+      `[data-order-id="${escapedId}"]`,
+    );
+    target?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [highlightedOrderId]);
+
   const panelBody = (
-    <div className="flex flex-col h-full bg-white border-l border-slate-200 overflow-y-auto">
+    <div
+      ref={panelRef}
+      className="flex flex-col h-full bg-white border-l border-slate-200 overflow-y-auto"
+    >
       {/* Sticky Header */}
       <div className="h-14 px-4 border-b border-slate-200 flex items-center justify-between sticky top-0 bg-white/95 backdrop-blur z-10 shrink-0">
         <div className="flex items-center gap-2">

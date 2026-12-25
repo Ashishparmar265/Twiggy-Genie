@@ -13,6 +13,7 @@ import type { OrderHistorySummary, OrderSummary } from '@/types/twiggy';
 interface OrderHistoryProps {
   orders: OrderSummary[];
   history: OrderHistorySummary | null;
+  currentCity: string;
   selectedOrderId?: string | null;
   onSelectOrder: (orderId: string) => void;
   onReorder: (prompt: string) => void;
@@ -45,6 +46,7 @@ function shortStatusLabel(status: OrderSummary['status']): string {
 export function OrderHistory({
   orders,
   history,
+  currentCity,
   selectedOrderId,
   onSelectOrder,
   onReorder,
@@ -92,7 +94,7 @@ export function OrderHistory({
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-slate-800">
                       <span className="w-2 h-2 rounded-full bg-[#FF5200] animate-pulse" />
-                      #{order.orderId.slice(0, 6).toUpperCase()}
+                      #{order.orderId.slice(0, 8)}
                     </span>
                     <span className="rounded-full bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
                       {shortStatusLabel(order.status)}
@@ -145,6 +147,11 @@ export function OrderHistory({
                 .map((i) => `${i.quantity}x ${i.dishName}`)
                 .join(', ');
               const reorderPrompt = `Reorder ${itemSummary} from ${order.restaurant?.name ?? order.restaurant?.id}`;
+              const isOtherCity = Boolean(
+                order.restaurant?.city &&
+                  order.restaurant.city.toLowerCase() !==
+                    currentCity.toLowerCase(),
+              );
               return (
                 <div
                   key={order.orderId}
@@ -165,16 +172,22 @@ export function OrderHistory({
                   </div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-[10px] text-slate-400">
-                      #{order.orderId.slice(0, 6).toUpperCase()}
+                      #{order.orderId.slice(0, 8)}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => onReorder(reorderPrompt)}
-                      className="inline-flex items-center gap-1 rounded-lg bg-[#FFF7ED] border border-[#FED7AA] hover:bg-[#FFEDD5] px-2 py-1 text-[11px] font-semibold text-[#C2410C] transition-colors"
-                    >
-                      <RotateCcw className="w-3 h-3" />
-                      Reorder
-                    </button>
+                    {isOtherCity ? (
+                      <span className="rounded-md bg-slate-100 border border-slate-200 px-2 py-0.5 text-[10px] font-medium text-slate-500">
+                        {order.restaurant?.city}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onReorder(reorderPrompt)}
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#FFF7ED] border border-[#FED7AA] hover:bg-[#FFEDD5] px-2 py-1 text-[11px] font-semibold text-[#C2410C] transition-colors"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        Reorder
+                      </button>
+                    )}
                   </div>
                 </div>
               );

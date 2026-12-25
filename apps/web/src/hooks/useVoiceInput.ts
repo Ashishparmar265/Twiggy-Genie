@@ -52,6 +52,10 @@ export function useVoiceInput(onTranscript: (text: string) => void) {
     setListening(false);
   }, []);
 
+  const clearVoiceError = useCallback(() => {
+    setVoiceError(null);
+  }, []);
+
   const startListening = useCallback(() => {
     setVoiceError(null);
     const win = window as unknown as {
@@ -66,6 +70,7 @@ export function useVoiceInput(onTranscript: (text: string) => void) {
     }
 
     try {
+      recognitionRef.current?.stop();
       const recognition = new RecognitionCtor();
       recognition.lang = 'en-IN';
       recognition.interimResults = true;
@@ -121,6 +126,7 @@ export function useVoiceInput(onTranscript: (text: string) => void) {
     voiceError,
     toggleListening,
     stopListening,
+    clearVoiceError,
   };
 }
 

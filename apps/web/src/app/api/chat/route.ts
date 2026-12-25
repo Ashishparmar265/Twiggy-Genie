@@ -14,6 +14,7 @@ import {
   type OrderHistorySummary,
 } from '@/lib/genie-prompt';
 import { resolveLanguageModel, type LlmProviderName } from '@/lib/llm';
+import { sanitizeMessagesForReplay } from '@/lib/mcp-parsers';
 
 dotenv.config({ path: path.resolve(process.cwd(), '../../.env') });
 
@@ -86,7 +87,12 @@ function hasPriorUnmutatedPreview(messages: UIMessage[]): boolean {
     const msg = messages[i];
     if (msg.role !== 'assistant' || !Array.isArray(msg.parts)) continue;
     for (const part of msg.parts) {
-      const p = part as { type?: string; toolName?: string; state?: string };
+      const p = part as {
+        type?: string;
+        toolName?: string;
+        state?: string;
+        output?: unknown;
+      };
       if (!p.type || (!p.type.startsWith('tool-') && p.type !== 'dynamic-tool')) {
         continue;
       }
@@ -98,9 +104,20 @@ function hasPriorUnmutatedPreview(messages: UIMessage[]): boolean {
         toolName === 'remove_from_cart' ||
         toolName === 'clear_cart'
       ) {
-        hasPreviewBeforeUserReply = false;
+        const payload = parseToolTextPayload(p.output);
+        if (!payload?.error) {
+          hasPreviewBeforeUserReply = false;
+        }
       } else if (toolName === 'preview_order' && p.state === 'output-available') {
-        hasPreviewBeforeUserReply = true;
+        const payload = parseToolTextPayload(p.output);
+        if (!payload?.error) {
+          hasPreviewBeforeUserReply = true;
+        }
+      } else if (toolName === 'place_order' && p.state === 'output-available') {
+        const payload = parseToolTextPayload(p.output);
+        if (!payload?.error) {
+          hasPreviewBeforeUserReply = false;
+        }
       }
     }
   }
@@ -248,7 +265,8 @@ export async function POST(req: Request) {
   const toolTraces: Record<string, ToolTraceMeta> = {};
 
   try {
-    const modelMessages = await convertToModelMessages(body.messages);
+    const safeMessages = sanitizeMessagesForReplay(body.messages);
+    const modelMessages = await convertToModelMessages(safeMessages);
 
     const result = streamText({
       model: resolvedModel.model,

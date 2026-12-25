@@ -14,6 +14,7 @@ import {
   UtensilsCrossed,
   Zap,
 } from 'lucide-react';
+import { formatApiErrorMessage } from '@/lib/mcp-parsers';
 import type { UserProfile } from '@/types/twiggy';
 import { FssaiBadge } from './chat/FssaiBadge';
 
@@ -30,7 +31,7 @@ export function AuthGate({ apiBase, onAuthenticated }: AuthGateProps) {
   const [city, setCity] = useState('Bengaluru');
   const [diet, setDiet] = useState<UserDiet>('veg');
   const [allergens, setAllergens] = useState<string[]>(['peanut']);
-  const [budget, setBudget] = useState(500);
+  const [budgetInput, setBudgetInput] = useState('500');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -53,7 +54,7 @@ export function AuthGate({ apiBase, onAuthenticated }: AuthGateProps) {
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.message || 'Demo login failed');
+      if (!res.ok) throw new Error(formatApiErrorMessage(data, 'Demo login failed'));
       onAuthenticated(data.token, data.user);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed');
@@ -66,15 +67,26 @@ export function AuthGate({ apiBase, onAuthenticated }: AuthGateProps) {
     e.preventDefault();
     setLoading(true);
     setError(null);
+
+    const parsedBudget = Math.round(Number(budgetInput));
+    if (
+      mode !== 'login' &&
+      (!Number.isFinite(parsedBudget) || parsedBudget < 50 || parsedBudget > 100000)
+    ) {
+      setError('Budget must be an integer between ₹50 and ₹1,00,000.');
+      setLoading(false);
+      return;
+    }
+
     try {
       if (mode === 'sandbox') {
         const res = await fetch(`${apiBase}/api/eval/token`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ city, diet, allergens, budget }),
+          body: JSON.stringify({ city, diet, allergens, budget: parsedBudget }),
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.message || 'Failed to create token');
+        if (!res.ok) throw new Error(formatApiErrorMessage(data, 'Failed to create token'));
         onAuthenticated(data.token, data.user);
       } else if (mode === 'login') {
         const res = await fetch(`${apiBase}/api/auth/login`, {
@@ -83,7 +95,7 @@ export function AuthGate({ apiBase, onAuthenticated }: AuthGateProps) {
           body: JSON.stringify({ email, password }),
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.message || 'Invalid credentials');
+        if (!res.ok) throw new Error(formatApiErrorMessage(data, 'Invalid credentials'));
         onAuthenticated(data.token, data.user);
       } else {
         const res = await fetch(`${apiBase}/api/auth/signup`, {
@@ -92,15 +104,15 @@ export function AuthGate({ apiBase, onAuthenticated }: AuthGateProps) {
           body: JSON.stringify({
             email,
             password,
-            name: name || undefined,
+            name: name.trim() || undefined,
             city,
             diet,
             allergens,
-            budget,
+            budget: parsedBudget,
           }),
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.message || 'Signup failed');
+        if (!res.ok) throw new Error(formatApiErrorMessage(data, 'Signup failed'));
         onAuthenticated(data.token, data.user);
       }
     } catch (err) {
@@ -214,7 +226,10 @@ export function AuthGate({ apiBase, onAuthenticated }: AuthGateProps) {
               <button
                 key={id}
                 type="button"
-                onClick={() => setMode(id)}
+                onClick={() => {
+                  setMode(id);
+                  setError(null);
+                }}
                 className={`py-2 rounded-lg font-semibold transition-colors ${
                   mode === id
                     ? 'bg-white text-slate-900 shadow-xs'
@@ -314,9 +329,11 @@ export function AuthGate({ apiBase, onAuthenticated }: AuthGateProps) {
                     </label>
                     <input
                       type="number"
-                      value={budget}
+                      value={budgetInput}
                       min={50}
-                      onChange={(e) => setBudget(Number(e.target.value))}
+                      max={100000}
+                      step={1}
+                      onChange={(e) => setBudgetInput(e.target.value)}
                       className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-slate-900 text-xs focus:outline-none focus:border-[#FC8019]"
                     />
                   </div>

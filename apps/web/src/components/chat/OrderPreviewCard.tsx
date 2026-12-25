@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -17,6 +17,7 @@ interface OrderPreviewCardProps {
   preview: OrderPreviewPayload;
   deliveryAddress: string;
   isLatestPreview: boolean;
+  cartOutOfSync?: boolean;
   isBusy: boolean;
   onConfirmOrder: (preview: OrderPreviewPayload) => void;
   onRefreshPreview?: () => void;
@@ -34,12 +35,14 @@ export function OrderPreviewCard({
   preview,
   deliveryAddress,
   isLatestPreview,
+  cartOutOfSync = false,
   isBusy,
   onConfirmOrder,
   onRefreshPreview,
 }: OrderPreviewCardProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [clickedConfirm, setClickedConfirm] = useState(false);
+  const wasBusyRef = useRef(false);
 
   const expiresAtMs = new Date(preview.expires_at).getTime();
   const remainingMs = Math.max(0, expiresAtMs - nowMs);
@@ -53,7 +56,19 @@ export function OrderPreviewCard({
     return () => clearInterval(interval);
   }, [isExpired]);
 
-  const canConfirm = isLatestPreview && !isExpired && !isBusy && !clickedConfirm;
+  // Reset confirmation click lock cleanly if request fails, finishes, or is stopped
+  useEffect(() => {
+    if (isBusy) {
+      wasBusyRef.current = true;
+    } else if (wasBusyRef.current) {
+      wasBusyRef.current = false;
+      setClickedConfirm(false);
+    }
+  }, [isBusy]);
+
+  const needsRefresh = isExpired || cartOutOfSync;
+  const canConfirm =
+    isLatestPreview && !needsRefresh && !isBusy && !clickedConfirm;
 
   return (
     <div className="rounded-2xl border-2 border-[#FC8019]/50 bg-white shadow-md overflow-hidden">
@@ -85,7 +100,7 @@ export function OrderPreviewCard({
           </span>
           <span
             className={`inline-flex items-center gap-1 font-mono text-[11px] font-semibold rounded-full border px-2 py-0.5 ${
-              isExpired
+              isExpired || cartOutOfSync
                 ? 'bg-rose-50 border-rose-200 text-rose-700'
                 : remainingMs < 60_000
                   ? 'bg-amber-50 border-amber-200 text-amber-800'
@@ -93,7 +108,7 @@ export function OrderPreviewCard({
             }`}
           >
             <Clock className="w-3 h-3" />
-            {formatRemaining(remainingMs)}
+            {cartOutOfSync && !isExpired ? 'Cart Changed' : formatRemaining(remainingMs)}
           </span>
         </div>
       </div>
@@ -150,6 +165,16 @@ export function OrderPreviewCard({
           </div>
         </div>
 
+        {/* Cart Out-Of-Sync Notice */}
+        {isLatestPreview && cartOutOfSync && !isExpired && (
+          <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900">
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <div className="text-[11px]">
+              Your cart changed after this preview was generated. Refresh preview to compute an updated confirmation ID.
+            </div>
+          </div>
+        )}
+
         {/* High-Value Warning Banner (> ₹2,000) */}
         {preview.requires_high_value_ack && (
           <div className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-amber-950">
@@ -184,7 +209,7 @@ export function OrderPreviewCard({
           </span>
 
           {isLatestPreview ? (
-            isExpired && onRefreshPreview ? (
+            needsRefresh && onRefreshPreview ? (
               <button
                 type="button"
                 disabled={isBusy}

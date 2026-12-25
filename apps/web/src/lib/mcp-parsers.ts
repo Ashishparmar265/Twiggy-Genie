@@ -1,5 +1,8 @@
+import { getToolOrDynamicToolName, isToolUIPart, type UIMessage } from 'ai';
 import type {
+  CartSummary,
   DishCardItem,
+  GenieMessageMetadata,
   OrderPreviewPayload,
   RestaurantSearchCardItem,
   ToolTraceMeta,
@@ -12,6 +15,13 @@ const SENSITIVE_KEYS = new Set([
   'password_hash',
   'api_token',
   'secret',
+]);
+
+const CART_MUTATION_TOOLS = new Set([
+  'add_to_cart',
+  'update_cart_item',
+  'remove_from_cart',
+  'clear_cart',
 ]);
 
 export function sanitizeToolArgs(value: unknown): unknown {
@@ -140,6 +150,7 @@ export function extractDishesFromToolOutput(
           ...d,
           restaurant_id: r.id,
           restaurant_name: r.name,
+          restaurant_city: r.city,
           restaurant_rating: r.rating,
           restaurant_cuisine: r.cuisine,
           restaurant_is_open: r.is_open,
@@ -154,6 +165,7 @@ export function extractDishesFromToolOutput(
     const r = data.restaurant as {
       id: string;
       name: string;
+      city?: string;
       cuisine: string;
       rating: number;
       is_open: boolean;
@@ -163,6 +175,7 @@ export function extractDishesFromToolOutput(
       ...d,
       restaurant_id: r.id,
       restaurant_name: r.name,
+      restaurant_city: r.city,
       restaurant_rating: r.rating,
       restaurant_cuisine: r.cuisine,
       restaurant_is_open: r.is_open,
@@ -174,6 +187,7 @@ export function extractDishesFromToolOutput(
           is_safe: false,
           restaurant_id: r.id,
           restaurant_name: r.name,
+          restaurant_city: r.city,
           restaurant_rating: r.rating,
           restaurant_cuisine: r.cuisine,
           restaurant_is_open: r.is_open,
@@ -204,8 +218,145 @@ export function extractOrderPreviewFromOutput(
 export function extractPlacedOrderId(output: unknown): string | null {
   const parsed = parseMcpOutputJson(output);
   if (!parsed || typeof parsed !== 'object') return null;
-  const obj = parsed as { orderId?: string; order_id?: string };
+  const obj = parsed as { error?: boolean; orderId?: string; order_id?: string };
+  if (obj.error) return null;
   return obj.orderId ?? obj.order_id ?? null;
+}
+
+/**
+ * Removes incomplete tool-call parts (e.g., from Stop button or interrupted stream)
+ * so LLM providers never receive an unmatched functionCall without a tool result.
+ */
+export function sanitizeMessagesForReplay<
+  T extends UIMessage<unknown> = UIMessage<GenieMessageMetadata>,
+>(messages: T[]): T[] {
+  const out: T[] = [];
+  for (const msg of messages) {
+    if (!Array.isArray(msg.parts)) continue;
+    const filteredParts = msg.parts.filter((part) => {
+      if (!isToolUIPart(part)) return true;
+      return part.state === 'output-available' || part.state === 'output-error';
+    });
+
+    if (msg.role === 'assistant' && filteredParts.length === 0) {
+      out.push({
+        ...msg,
+        parts: [{ type: 'text', text: '[Stopped before completion]' }],
+      });
+      continue;
+    }
+
+    if (filteredParts.length > 0) {
+      out.push({ ...msg, parts: filteredParts });
+    }
+  }
+  return out;
+}
+
+/**
+ * Returns the latest active confirmation_id from preview_order, clearing it
+ * if a subsequent cart mutation or place_order succeeded.
+ */
+export function findLatestValidPreviewId(
+  messages: UIMessage<GenieMessageMetadata>[],
+): string | null {
+  let latestId: string | null = null;
+  for (const msg of messages) {
+    if (msg.role !== 'assistant' || !Array.isArray(msg.parts)) continue;
+    for (const part of msg.parts) {
+      if (!isToolUIPart(part)) continue;
+      const toolName = getToolOrDynamicToolName(part);
+      if (part.state !== 'output-available') continue;
+
+      if (CART_MUTATION_TOOLS.has(toolName)) {
+        const parsed = parseMcpOutputJson(part.output) as { error?: boolean } | null;
+        if (!parsed?.error) {
+          latestId = null;
+        }
+      } else if (toolName === 'preview_order') {
+        const preview = extractOrderPreviewFromOutput(part.output);
+        if (preview) latestId = preview.confirmation_id;
+      } else if (toolName === 'place_order') {
+        const placed = extractPlacedOrderId(part.output);
+        if (placed) latestId = null;
+      }
+    }
+  }
+  return latestId;
+}
+
+export function isPreviewOutOfSyncWithCart(
+  preview: OrderPreviewPayload,
+  cart: CartSummary | null,
+): boolean {
+  if (!cart) return false;
+  if (cart.empty) return true;
+  if (cart.restaurant?.id && cart.restaurant.id !== preview.restaurant.id) {
+    return true;
+  }
+  if (cart.total_amount !== preview.total_amount) return true;
+  if (cart.items.length !== preview.items.length) return true;
+
+  const cartMap = new Map(
+    cart.items.map((i) => [i.dish_id, `${i.quantity}:${i.unit_price}`]),
+  );
+  for (const item of preview.items) {
+    if (cartMap.get(item.dishId) !== `${item.quantity}:${item.unitPrice}`) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function looksLikeSafetyRefusalText(
+  text: string,
+  hasToolBlocks: boolean,
+  hasSafeResultCards: boolean,
+): boolean {
+  if (hasToolBlocks || hasSafeResultCards || !text.trim()) return false;
+  if (
+    /\b(no dishes were blocked|not blocked|0 blocked|completely safe)\b/i.test(
+      text,
+    )
+  ) {
+    return false;
+  }
+  return (
+    /\b(cannot|can't|unable to|won't|refuse[sd]?|blocked|violat(?:es?|ing)|conflict(?:s|ing)?)\b[^.!?\n]{0,120}\b(allerg(?:en|ic|y)|diet(?:ary)?|jain|peanut|shellfish|dairy|gluten|soy|egg|non-?veg|guardrail)\b/i.test(
+      text,
+    ) ||
+    /\b(allerg(?:en|ic|y)|dietary guardrail|diet violation)\b[^.!?\n]{0,80}\b(cannot|can't|unable|blocked|prevented|refused)\b/i.test(
+      text,
+    )
+  );
+}
+
+export function formatApiErrorMessage(data: unknown, fallback: string): string {
+  if (!data || typeof data !== 'object') return fallback;
+  const obj = data as {
+    message?: unknown;
+    details?: {
+      formErrors?: unknown;
+      fieldErrors?: Record<string, unknown>;
+    };
+  };
+  if (typeof obj.message === 'string' && obj.message.trim()) {
+    return obj.message;
+  }
+  const parts: string[] = [];
+  if (Array.isArray(obj.details?.formErrors)) {
+    for (const err of obj.details.formErrors) {
+      if (typeof err === 'string' && err) parts.push(err);
+    }
+  }
+  if (obj.details?.fieldErrors && typeof obj.details.fieldErrors === 'object') {
+    for (const [field, errs] of Object.entries(obj.details.fieldErrors)) {
+      if (Array.isArray(errs) && errs.length > 0 && typeof errs[0] === 'string') {
+        parts.push(`${field}: ${errs[0]}`);
+      }
+    }
+  }
+  return parts.length > 0 ? parts.join(' • ') : fallback;
 }
 
 export const GUARDRAIL_CODES = new Set([
@@ -218,4 +369,3 @@ export const GUARDRAIL_CODES = new Set([
   'HIGH_VALUE_CONFIRMATION_REQUIRED',
   'USER_CONFIRMATION_REQUIRED',
 ]);
-

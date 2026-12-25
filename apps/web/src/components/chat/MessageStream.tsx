@@ -21,9 +21,13 @@ import {
   extractDishesFromToolOutput,
   extractOrderPreviewFromOutput,
   extractPlacedOrderId,
+  findLatestValidPreviewId,
   GUARDRAIL_CODES,
+  isPreviewOutOfSyncWithCart,
+  looksLikeSafetyRefusalText,
 } from '@/lib/mcp-parsers';
 import type {
+  CartSummary,
   DishCardItem,
   GenieMessageMetadata,
   OrderHistorySummary,
@@ -40,6 +44,7 @@ import { ToolCallTrace, type ToolTraceItem } from './ToolCallTrace';
 interface MessageStreamProps {
   messages: UIMessage<GenieMessageMetadata>[];
   profile: UserProfile;
+  cart: CartSummary | null;
   history: OrderHistorySummary | null;
   ordersById: Map<string, OrderSummary>;
   isBusy: boolean;
@@ -161,6 +166,7 @@ function MarkdownText({ text }: { text: string }) {
 export function MessageStream({
   messages,
   profile,
+  cart,
   history,
   ordersById,
   isBusy,
@@ -175,25 +181,10 @@ export function MessageStream({
   onRetry,
   onClearError,
 }: MessageStreamProps) {
-  const latestPreviewId = useMemo(() => {
-    let latestId: string | null = null;
-    for (const msg of messages) {
-      if (msg.role !== 'assistant') continue;
-      for (const part of msg.parts) {
-        if (!isToolUIPart(part)) continue;
-        const toolName = getToolOrDynamicToolName(part);
-        if (toolName === 'preview_order' && part.state === 'output-available') {
-          const preview = extractOrderPreviewFromOutput(part.output);
-          if (preview) latestId = preview.confirmation_id;
-        }
-        if (toolName === 'place_order' && part.state === 'output-available') {
-          const placed = extractPlacedOrderId(part.output);
-          if (placed) latestId = null;
-        }
-      }
-    }
-    return latestId;
-  }, [messages]);
+  const latestPreviewId = useMemo(
+    () => findLatestValidPreviewId(messages),
+    [messages],
+  );
 
   const starterChips = useMemo(() => {
     const guardrailPrompt = profile.allergens.includes('peanut')
@@ -401,11 +392,13 @@ export function MessageStream({
           }
 
           const combinedText = textSegments.join('\n\n');
-          const looksLikeTextRefusal =
-            safetyBlocks.length === 0 &&
-            /(allergic|allergen|dietary guardrail|diet violation|cannot add .* (peanut|shellfish|dairy|gluten|soy|egg|non-veg|jain)|blocked)/i.test(
-              combinedText,
-            );
+          const looksLikeTextRefusal = looksLikeSafetyRefusalText(
+            combinedText,
+            safetyBlocks.length > 0,
+            collectedDishes.length > 0 ||
+              previews.length > 0 ||
+              placedOrderIds.length > 0,
+          );
 
           return (
             <div key={msg.id} className="flex items-start gap-2.5">
@@ -446,6 +439,7 @@ export function MessageStream({
                 {collectedDishes.length > 0 && (
                   <DishCardList
                     dishes={collectedDishes}
+                    currentCity={profile.city}
                     onAddDish={onAddDish}
                     onViewMenu={onViewMenu}
                   />
@@ -457,6 +451,7 @@ export function MessageStream({
                     preview={preview}
                     deliveryAddress={profile.address}
                     isLatestPreview={preview.confirmation_id === latestPreviewId}
+                    cartOutOfSync={isPreviewOutOfSyncWithCart(preview, cart)}
                     isBusy={isBusy}
                     onConfirmOrder={onConfirmPreview}
                     onRefreshPreview={onRefreshPreview}

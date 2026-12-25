@@ -8,6 +8,7 @@ import {
   type UserDiet,
 } from '@twiggy/shared';
 import { ShieldCheck, X } from 'lucide-react';
+import { formatApiErrorMessage } from '@/lib/mcp-parsers';
 import type { UserProfile } from '@/types/twiggy';
 import { FssaiBadge } from './chat/FssaiBadge';
 
@@ -37,7 +38,7 @@ export function ProfileModal({
   const [address, setAddress] = useState(profile.address);
   const [diet, setDiet] = useState<UserDiet>(profile.diet);
   const [allergens, setAllergens] = useState<string[]>(profile.allergens);
-  const [budget, setBudget] = useState<number>(profile.budget);
+  const [budgetInput, setBudgetInput] = useState<string>(String(profile.budget));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -59,6 +60,14 @@ export function ProfileModal({
     e.preventDefault();
     setSaving(true);
     setError(null);
+
+    const parsedBudget = Math.round(Number(budgetInput));
+    if (!Number.isFinite(parsedBudget) || parsedBudget < 50 || parsedBudget > 100000) {
+      setError('Soft budget must be between ₹50 and ₹1,00,000.');
+      setSaving(false);
+      return;
+    }
+
     try {
       const res = await fetch(`${apiBase}/api/profile`, {
         method: 'PATCH',
@@ -68,15 +77,15 @@ export function ProfileModal({
         },
         body: JSON.stringify({
           city,
-          address,
+          address: address.trim(),
           diet,
           allergens,
-          budget: Number(budget) || 500,
+          budget: parsedBudget,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.message || 'Failed to update profile');
+        throw new Error(formatApiErrorMessage(data, 'Failed to update profile'));
       }
       onUpdated(data.user);
       onClose();
@@ -188,8 +197,9 @@ export function ProfileModal({
               type="number"
               min={50}
               max={100000}
-              value={budget}
-              onChange={(e) => setBudget(Number(e.target.value))}
+              step={1}
+              value={budgetInput}
+              onChange={(e) => setBudgetInput(e.target.value)}
               className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-900 focus:outline-none focus:border-[#FC8019]"
             />
           </div>

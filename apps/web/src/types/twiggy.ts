@@ -132,6 +132,7 @@ export interface DishCardItem {
   blocked_reasons?: string[];
   restaurant_id?: string;
   restaurant_name?: string;
+  restaurant_city?: string;
   restaurant_rating?: number;
   restaurant_cuisine?: string;
   restaurant_is_open?: boolean;
