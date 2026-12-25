@@ -2,52 +2,29 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useChat } from '@ai-sdk/react';
-import {
-  DefaultChatTransport,
-  getToolOrDynamicToolName,
-  isToolUIPart,
-  type UIMessage,
-} from 'ai';
-import {
-  Bot,
-  LogOut,
-  MapPin,
-  Send,
-  Settings2,
-  ShieldCheck,
-  Sparkles,
-  User as UserIcon,
-} from 'lucide-react';
+import { DefaultChatTransport, type UIMessage } from 'ai';
+import { Mic, MicOff, Send } from 'lucide-react';
+import { useOrderStatusSSE } from '@/hooks/useOrderStatusSSE';
+import { useVoiceInput } from '@/hooks/useVoiceInput';
+import type { LlmProviderName } from '@/lib/llm';
 import type {
-  CartSummary,
   GenieMessageMetadata,
-  OrderHistorySummary,
+  OrderPreviewPayload,
   OrderSummary,
   UserProfile,
 } from '@/types/twiggy';
-import type { LlmProviderName } from '@/lib/llm';
-import { OrderStepperCard } from './OrderStepperCard';
+import { GuardrailBar } from './chat/GuardrailBar';
+import { MessageStream } from './chat/MessageStream';
 import { ProfileModal } from './ProfileModal';
 import { RightPanel } from './RightPanel';
-import { ToolTraceCard } from './ToolTraceCard';
+import { LeftSidebar } from './sidebar/LeftSidebar';
+import { McpConnectModal } from './sidebar/McpConnectModal';
 
 interface GenieWorkspaceProps {
   apiBase: string;
   token: string;
   initialProfile: UserProfile;
   onLogout: () => void;
-}
-
-function extractPlacedOrderId(output: unknown): string | null {
-  try {
-    const obj = output as { content?: Array<{ text?: string }> };
-    const text = obj?.content?.find((c) => typeof c.text === 'string')?.text;
-    if (!text) return null;
-    const parsed = JSON.parse(text) as { orderId?: string; order_id?: string };
-    return parsed.orderId ?? parsed.order_id ?? null;
-  } catch {
-    return null;
-  }
 }
 
 export function GenieWorkspace({
@@ -58,129 +35,34 @@ export function GenieWorkspace({
 }: GenieWorkspaceProps) {
   const [profile, setProfile] = useState<UserProfile>(initialProfile);
   const [provider, setProvider] = useState<LlmProviderName>('gemini');
-  const [showProfileModal, setShowProfileModal] = useState(false);
 
-  const [cart, setCart] = useState<CartSummary | null>(null);
-  const [orders, setOrders] = useState<OrderSummary[]>([]);
-  const [history, setHistory] = useState<OrderHistorySummary | null>(null);
-  const [sseConnected, setSseConnected] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileCartOpen, setMobileCartOpen] = useState(false);
+  const [showProfileModal, setShowProfileModal] = useState(false);
+  const [showMcpModal, setShowMcpModal] = useState(false);
+  const [highlightedOrderId, setHighlightedOrderId] = useState<string | null>(
+    null,
+  );
 
   const [inputText, setInputText] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const hydrateState = useCallback(async () => {
-    try {
-      const [cartRes, ordersRes, histRes] = await Promise.all([
-        fetch(`${apiBase}/api/cart`, {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-        fetch(`${apiBase}/api/orders`, {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-        fetch(`${apiBase}/api/orders/history`, {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-      ]);
-      if (cartRes.ok) setCart(await cartRes.json());
-      if (ordersRes.ok) {
-        const data = (await ordersRes.json()) as { orders: OrderSummary[] };
-        setOrders(data.orders ?? []);
-      }
-      if (histRes.ok) setHistory(await histRes.json());
-    } catch {
-      // Ignore transient hydration error
-    }
-  }, [apiBase, token]);
+  const {
+    cart,
+    orders,
+    history,
+    sseConnected,
+    hydrateState,
+    addToCart,
+    updateCartItem,
+    clearCart,
+    cancelOrder,
+  } = useOrderStatusSSE({ apiBase, token });
 
-  useEffect(() => {
-    void hydrateState();
-  }, [hydrateState]);
-
-  // Persistent SSE subscription for real-time Right Pane + inline chat stepper cards (G3)
-  useEffect(() => {
-    let eventSource: EventSource | null = null;
-    let cancelled = false;
-    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-
-    async function connectSse() {
-      try {
-        const ticketRes = await fetch(`${apiBase}/api/events/ticket`, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (!ticketRes.ok || cancelled) return;
-        const { ticket } = (await ticketRes.json()) as { ticket: string };
-        if (cancelled) return;
-
-        eventSource = new EventSource(
-          `${apiBase}/api/events/stream?ticket=${encodeURIComponent(ticket)}`,
-        );
-
-        eventSource.addEventListener('connected', (evt) => {
-          setSseConnected(true);
-          try {
-            const payload = JSON.parse((evt as MessageEvent).data) as {
-              cart: CartSummary;
-              orders: OrderSummary[];
-            };
-            if (payload.cart) setCart(payload.cart);
-            if (Array.isArray(payload.orders)) setOrders(payload.orders);
-          } catch {
-            // Ignore malformed JSON
-          }
-        });
-
-        eventSource.addEventListener('cart.updated', (evt) => {
-          try {
-            const payload = JSON.parse((evt as MessageEvent).data) as CartSummary;
-            setCart(payload);
-          } catch {
-            // Ignore
-          }
-        });
-
-        eventSource.addEventListener('order.updated', (evt) => {
-          try {
-            const updatedOrder = JSON.parse(
-              (evt as MessageEvent).data,
-            ) as OrderSummary;
-            setOrders((prev) => {
-              const idx = prev.findIndex(
-                (o) => o.orderId === updatedOrder.orderId,
-              );
-              if (idx === -1) return [updatedOrder, ...prev];
-              const next = [...prev];
-              next[idx] = updatedOrder;
-              return next;
-            });
-          } catch {
-            // Ignore
-          }
-        });
-
-        eventSource.onerror = () => {
-          setSseConnected(false);
-          eventSource?.close();
-          if (!cancelled) {
-            reconnectTimer = setTimeout(connectSse, 3000);
-          }
-        };
-      } catch {
-        setSseConnected(false);
-        if (!cancelled) {
-          reconnectTimer = setTimeout(connectSse, 3000);
-        }
-      }
-    }
-
-    void connectSse();
-
-    return () => {
-      cancelled = true;
-      if (reconnectTimer) clearTimeout(reconnectTimer);
-      eventSource?.close();
-    };
-  }, [apiBase, token]);
+  const voice = useVoiceInput((transcript) => {
+    setInputText(transcript);
+  });
 
   const transport = useMemo(
     () =>
@@ -217,291 +99,187 @@ export function GenieWorkspace({
     return map;
   }, [orders]);
 
-  const handleCancelOrder = useCallback(
-    async (orderId: string) => {
-      const res = await fetch(`${apiBase}/api/orders/${orderId}/cancel`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ reason: 'Cancelled from Genie UI' }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.message || 'Unable to cancel order');
-      }
-      const updated = data as OrderSummary;
-      setOrders((prev) =>
-        prev.map((o) => (o.orderId === updated.orderId ? updated : o)),
-      );
+  const handleSendPrompt = useCallback(
+    async (text: string) => {
+      const trimmed = text.trim();
+      if (!trimmed || isBusy) return;
+      if (voice.listening) voice.stopListening();
+      setInputText('');
+      await sendMessage({ text: trimmed });
     },
-    [apiBase, token],
+    [isBusy, sendMessage, voice],
   );
 
-  async function handleSendPrompt(text: string) {
-    const trimmed = text.trim();
-    if (!trimmed || isBusy) return;
-    setInputText('');
-    await sendMessage({ text: trimmed });
-  }
+  const handleConfirmPreview = useCallback(
+    (preview: OrderPreviewPayload) => {
+      const confirmPrompt = preview.requires_high_value_ack
+        ? `Yes, I acknowledge the high-value total exceeds ₹2,000. Please confirm and place the order with confirmation_id ${preview.confirmation_id} and high_value_confirmed=true.`
+        : `Yes, confirm and place the order with confirmation_id ${preview.confirmation_id}.`;
+      void handleSendPrompt(confirmPrompt);
+    },
+    [handleSendPrompt],
+  );
 
-  const quickPrompts = useMemo(() => {
-    const prompts: string[] = [];
-    if (history && history.top_dishes.length > 0 && history.top_restaurants.length > 0) {
-      prompts.push(
-        `Order my usual ${history.top_dishes[0].dishName} from ${history.top_restaurants[0].name}`,
-      );
-    }
-    prompts.push(
-      'Find something spicy under ₹300 that arrives in 30 minutes',
-      'Show me safe restaurants matching my diet and allergens',
-      'Something nice for dinner',
-    );
-    return prompts;
-  }, [history]);
+  const handleQuickAddDish = useCallback(
+    async (dishId: string) => {
+      await addToCart(dishId, 1, false);
+    },
+    [addToCart],
+  );
+
+  const totalCartItems = useMemo(() => {
+    if (!cart || cart.empty) return 0;
+    return cart.items.reduce((sum, i) => sum + i.quantity, 0);
+  }, [cart]);
 
   return (
-    <div className="h-screen flex flex-col bg-[#090b10] text-slate-100">
-      {/* Header */}
-      <header className="h-14 shrink-0 border-b border-slate-800/90 bg-slate-950/80 backdrop-blur px-4 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-indigo-600/20 border border-indigo-500/40 flex items-center justify-center shrink-0">
-            <Sparkles className="w-4 h-4 text-indigo-400" />
-          </div>
-          <div className="min-w-0">
-            <div className="text-sm font-semibold text-white leading-none">
-              Twiggy Genie
-            </div>
-            <div className="text-[11px] text-slate-400 flex items-center gap-2 mt-1 truncate">
-              <span className="inline-flex items-center gap-1">
-                <MapPin className="w-3 h-3 text-indigo-400" />
-                {profile.city}
-              </span>
-              <span>•</span>
-              <span className="uppercase text-emerald-300 font-medium">
-                {profile.diet}
-              </span>
-              {profile.allergens.length > 0 && (
-                <>
-                  <span>•</span>
-                  <span className="text-rose-300">
-                    No {profile.allergens.join(', ')}
-                  </span>
-                </>
-              )}
-              <span>•</span>
-              <span>Budget ₹{profile.budget}</span>
-            </div>
-          </div>
-        </div>
+    <div className="h-screen flex bg-[#FAFAFA] text-[#111827] overflow-hidden">
+      {/* Zone 1: Left Sidebar (Collapsible on Desktop, Drawer on Mobile) */}
+      <LeftSidebar
+        profile={profile}
+        orders={orders}
+        history={history}
+        collapsed={sidebarCollapsed}
+        mobileOpen={mobileMenuOpen}
+        selectedOrderId={highlightedOrderId}
+        onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
+        onCloseMobile={() => setMobileMenuOpen(false)}
+        onNewOrder={() => {
+          setMessages([]);
+          setHighlightedOrderId(null);
+        }}
+        onSelectOrder={(orderId) => {
+          setHighlightedOrderId(orderId);
+          setMobileCartOpen(true);
+        }}
+        onReorder={(prompt) => {
+          void handleSendPrompt(prompt);
+        }}
+        onOpenProfile={() => setShowProfileModal(true)}
+        onOpenMcpModal={() => setShowMcpModal(true)}
+        onLogout={() => {
+          setMessages([]);
+          onLogout();
+        }}
+      />
 
-        <div className="flex items-center gap-2 shrink-0">
-          <select
-            aria-label="LLM Provider"
-            value={provider}
-            onChange={(e) => setProvider(e.target.value as LlmProviderName)}
-            className="text-xs rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-200"
-          >
-            <option value="gemini">Gemini 3.5 Flash Lite</option>
-            <option value="openai">GPT-4o Mini</option>
-            <option value="groq">Groq Llama 3.3</option>
-          </select>
+      {/* Zone 2: Center Stage — Persistent Guardrail Strip + Genie Chat */}
+      <main className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#FAFAFA]">
+        <GuardrailBar
+          profile={profile}
+          provider={provider}
+          cartCount={totalCartItems}
+          sidebarCollapsed={sidebarCollapsed}
+          onChangeProvider={setProvider}
+          onEditProfile={() => setShowProfileModal(true)}
+          onExpandSidebar={() => setSidebarCollapsed(false)}
+          onOpenMobileMenu={() => setMobileMenuOpen(true)}
+          onOpenMobileCart={() => setMobileCartOpen(true)}
+        />
 
-          <button
-            type="button"
-            onClick={() => setShowProfileModal(true)}
-            className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-200 transition-colors"
-          >
-            <Settings2 className="w-3.5 h-3.5" />
-            Profile
-          </button>
+        <MessageStream
+          messages={messages}
+          profile={profile}
+          history={history}
+          ordersById={ordersById}
+          isBusy={isBusy}
+          error={error}
+          messagesEndRef={messagesEndRef}
+          onSendPrompt={(text) => void handleSendPrompt(text)}
+          onAddDish={handleQuickAddDish}
+          onConfirmPreview={handleConfirmPreview}
+          onCancelOrder={cancelOrder}
+        />
 
-          <button
-            type="button"
-            onClick={() => {
-              setMessages([]);
-              onLogout();
-            }}
-            className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg border border-slate-800 hover:bg-slate-800 text-slate-400 hover:text-white transition-colors"
-            title="Sign out"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </header>
-
-      {/* Split Pane Workspace */}
-      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[1fr_380px]">
-        {/* Left Pane: Streaming Chat */}
-        <main className="flex flex-col min-h-0">
-          <div className="flex-1 overflow-y-auto px-4 py-5 space-y-4">
-            {messages.length === 0 && (
-              <div className="max-w-2xl mx-auto mt-8 rounded-2xl border border-slate-800 bg-slate-900/60 p-6 space-y-4">
-                <div className="flex items-center gap-2 text-emerald-300 text-xs font-medium">
-                  <ShieldCheck className="w-4 h-4" />
-                  MCP-Authenticated Session • Deterministic Guardrails Active
-                </div>
-                <h2 className="text-lg font-semibold text-white">
-                  What would you like to eat in {profile.city}?
-                </h2>
-                <p className="text-xs text-slate-400">
-                  Every tool call runs over Streamable HTTP (/mcp) with code-level checks for your diet ({profile.diet}), allergens ({profile.allergens.join(', ') || 'none'}), city boundaries, and explicit checkout confirmation.
-                </p>
-                <div className="flex flex-wrap gap-2 pt-1">
-                  {quickPrompts.map((prompt) => (
-                    <button
-                      key={prompt}
-                      type="button"
-                      onClick={() => void handleSendPrompt(prompt)}
-                      className="text-xs text-left px-3 py-2 rounded-xl border border-slate-700/80 bg-slate-950/70 hover:border-indigo-500/50 hover:bg-indigo-950/30 text-slate-200 transition-colors"
-                    >
-                      {prompt}
-                    </button>
-                  ))}
-                </div>
+        {/* Chat Composer with Voice Mic Button */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleSendPrompt(inputText);
+          }}
+          className="shrink-0 border-t border-slate-200 bg-white px-3 sm:px-6 py-3"
+        >
+          <div className="max-w-3xl mx-auto space-y-1.5">
+            {voice.voiceError && (
+              <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1">
+                {voice.voiceError}
               </div>
             )}
 
-            <div className="max-w-3xl mx-auto w-full space-y-4">
-              {messages.map((msg) => {
-                const isUser = msg.role === 'user';
-                const toolTraces = msg.metadata?.toolTraces ?? {};
-
-                return (
-                  <div
-                    key={msg.id}
-                    className={`flex gap-3 ${isUser ? 'justify-end' : 'justify-start'}`}
-                  >
-                    {!isUser && (
-                      <div className="w-8 h-8 rounded-xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center shrink-0 mt-0.5">
-                        <Bot className="w-4 h-4 text-indigo-400" />
-                      </div>
-                    )}
-
-                    <div
-                      className={`max-w-[85%] space-y-2 ${
-                        isUser
-                          ? 'bg-indigo-600 text-white rounded-2xl rounded-tr-sm px-4 py-2.5 text-sm'
-                          : 'flex-1 min-w-0'
-                      }`}
-                    >
-                      {msg.parts.map((part, idx) => {
-                        if (part.type === 'text') {
-                          if (!part.text) return null;
-                          return (
-                            <div
-                              key={idx}
-                              className={
-                                isUser
-                                  ? 'whitespace-pre-wrap'
-                                  : 'rounded-2xl rounded-tl-sm border border-slate-800 bg-slate-900/75 px-4 py-3 text-sm text-slate-100 whitespace-pre-wrap leading-relaxed'
-                              }
-                            >
-                              {part.text}
-                            </div>
-                          );
-                        }
-
-                        if (isToolUIPart(part)) {
-                          const toolName = getToolOrDynamicToolName(part);
-                          const placedId =
-                            toolName === 'place_order' &&
-                            part.state === 'output-available'
-                              ? extractPlacedOrderId(part.output)
-                              : null;
-                          const liveOrder = placedId
-                            ? ordersById.get(placedId)
-                            : undefined;
-
-                          return (
-                            <div key={part.toolCallId || idx} className="space-y-2">
-                              <ToolTraceCard
-                                toolName={toolName}
-                                state={part.state}
-                                input={part.input}
-                                output={
-                                  part.state === 'output-available'
-                                    ? part.output
-                                    : undefined
-                                }
-                                errorText={
-                                  part.state === 'output-error'
-                                    ? part.errorText
-                                    : undefined
-                                }
-                                traceMeta={toolTraces[part.toolCallId]}
-                              />
-                              {liveOrder && (
-                                <OrderStepperCard
-                                  order={liveOrder}
-                                  onCancel={handleCancelOrder}
-                                  compact
-                                />
-                              )}
-                            </div>
-                          );
-                        }
-
-                        return null;
-                      })}
-                    </div>
-
-                    {isUser && (
-                      <div className="w-8 h-8 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center shrink-0 mt-0.5">
-                        <UserIcon className="w-4 h-4 text-slate-300" />
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-
-              {error && (
-                <div className="rounded-xl border border-rose-500/40 bg-rose-950/30 p-3 text-xs text-rose-200">
-                  {error.message || 'Chat request failed. Verify your .env LLM API key and API server.'}
-                </div>
-              )}
-
-              <div ref={messagesEndRef} />
-            </div>
-          </div>
-
-          {/* Composer */}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void handleSendPrompt(inputText);
-            }}
-            className="border-t border-slate-800/90 bg-slate-950/80 p-3"
-          >
-            <div className="max-w-3xl mx-auto flex items-center gap-2">
+            <div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-[#FAFAFA] focus-within:border-[#FC8019] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#FC8019]/15 px-3 py-1.5 transition-all">
               <input
                 type="text"
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
-                placeholder={`Ask Genie to find dishes, edit your cart, or place an order in ${profile.city}...`}
-                className="flex-1 rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-indigo-500"
+                placeholder={`Ask Genie for food in ${profile.city} (English or Hinglish)...`}
+                className="flex-1 bg-transparent py-1.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none min-w-0"
               />
+
+              <button
+                type="button"
+                onClick={voice.toggleListening}
+                disabled={!voice.supported}
+                title={
+                  !voice.supported
+                    ? 'Voice input requires a Web Speech compatible browser'
+                    : voice.listening
+                      ? 'Stop voice capture'
+                      : 'Speak your food order (en-IN / Hinglish)'
+                }
+                aria-label="Voice input"
+                className={`p-2 rounded-xl transition-colors shrink-0 ${
+                  voice.listening
+                    ? 'bg-rose-100 text-[#DC2626] animate-pulse'
+                    : voice.supported
+                      ? 'text-slate-500 hover:text-[#FC8019] hover:bg-orange-50'
+                      : 'text-slate-300 cursor-not-allowed'
+                }`}
+              >
+                {voice.listening ? (
+                  <MicOff className="w-4 h-4" />
+                ) : (
+                  <Mic className="w-4 h-4" />
+                )}
+              </button>
+
               <button
                 type="submit"
                 disabled={isBusy || !inputText.trim()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 px-4 py-2.5 text-sm font-medium text-white transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#FC8019] to-[#FF5200] hover:brightness-105 disabled:opacity-45 px-3.5 py-2 text-xs font-bold text-white shadow-2xs transition-all shrink-0"
               >
-                <Send className="w-4 h-4" />
-                {isBusy ? 'Thinking...' : 'Send'}
+                <Send className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">
+                  {isBusy ? 'Thinking...' : 'Send'}
+                </span>
               </button>
             </div>
-          </form>
-        </main>
+          </div>
+        </form>
+      </main>
 
-        {/* Right Pane */}
-        <RightPanel
-          cart={cart}
-          orders={orders}
-          sseConnected={sseConnected}
-          onCancelOrder={handleCancelOrder}
-        />
-      </div>
+      {/* Zone 3: Right Sticky Panel — Live Cart & Order Stepper */}
+      <RightPanel
+        cart={cart}
+        orders={orders}
+        sseConnected={sseConnected}
+        isBusy={isBusy}
+        highlightedOrderId={highlightedOrderId}
+        mobileOpen={mobileCartOpen}
+        onCloseMobile={() => setMobileCartOpen(false)}
+        onUpdateQuantity={async (dishId, qty) => {
+          await updateCartItem(dishId, qty);
+        }}
+        onClearCart={async () => {
+          await clearCart();
+        }}
+        onPreviewCheckout={() => {
+          setMobileCartOpen(false);
+          void handleSendPrompt(
+            'Preview my current cart and prepare order confirmation.',
+          );
+        }}
+        onCancelOrder={cancelOrder}
+      />
 
       {showProfileModal && (
         <ProfileModal
@@ -513,6 +291,14 @@ export function GenieWorkspace({
             setProfile(updated);
             void hydrateState();
           }}
+        />
+      )}
+
+      {showMcpModal && (
+        <McpConnectModal
+          apiBase={apiBase}
+          token={token}
+          onClose={() => setShowMcpModal(false)}
         />
       )}
     </div>

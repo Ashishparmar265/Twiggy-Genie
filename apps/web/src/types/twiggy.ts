@@ -115,3 +115,70 @@ export interface GenieMessageMetadata {
     totalTokens?: number;
   };
 }
+
+export interface DishCardItem {
+  id: string;
+  name: string;
+  price: number;
+  diet_type: 'veg' | 'egg' | 'nonveg' | string;
+  is_jain: boolean;
+  spice_level: number;
+  allergens: string[];
+  prep_time_mins: number;
+  eta_mins?: number;
+  rating: number;
+  is_available?: boolean;
+  is_safe?: boolean;
+  blocked_reasons?: string[];
+  restaurant_id?: string;
+  restaurant_name?: string;
+  restaurant_rating?: number;
+  restaurant_cuisine?: string;
+  restaurant_is_open?: boolean;
+}
+
+export interface RestaurantSearchCardItem {
+  id: string;
+  name: string;
+  city: string;
+  cuisine: string;
+  rating: number;
+  price_band: number;
+  open_hours: string;
+  is_open: boolean;
+  eta_mins: number;
+  min_eta_mins: number;
+  description: string;
+  safe_dish_count: number;
+  matching_dishes: DishCardItem[];
+}
+
+export interface OrderPreviewPayload {
+  confirmation_id: string;
+  expires_at: string;
+  restaurant: {
+    id: string;
+    name: string;
+    city: string;
+  };
+  items: Array<{
+    dishId: string;
+    dishName: string;
+    quantity: number;
+    unitPrice: number;
+    lineTotal: number;
+  }>;
+  subtotal: number;
+  delivery_fee: number;
+  taxes: number;
+  total_amount: number;
+  eta_mins: number;
+  delivery_instructions?: string | null;
+  requires_high_value_ack: boolean;
+  high_value_warning: boolean;
+  high_value_message?: string | null;
+  exceeds_budget: boolean;
+  budget_warning: boolean;
+  budget_warning_message?: string | null;
+  user_budget: number;
+}
