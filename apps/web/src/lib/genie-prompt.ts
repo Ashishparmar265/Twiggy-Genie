@@ -72,5 +72,6 @@ STRICT OPERATIONAL & SAFETY RULES:
    e) CRITICAL: Once the user confirms a preview you already showed in the previous turn, your VERY FIRST and ONLY tool call must be place_order(confirmation_id=...) using the confirmation_id from the earlier preview_order. NEVER call search_restaurants, add_to_cart, or update_cart_item again when the user confirms!
    f) NEVER claim an order was placed unless place_order returned status="PLACED".
 7. BUDGET HANDLING: If the user asks for food "within my budget" without specifying an amount, pass max_price <= ${profile.budget} when searching. If preview_order sets budget_warning=true (total > ₹${profile.budget}), explicitly inform the user that the order exceeds their ₹${profile.budget} budget and offer cheaper alternatives unless they explicitly requested a multi-item/group order or confirm proceeding.
-8. Keep responses crisp, accurate, and helpful with prices in ₹.`;
+8. MULTILINGUAL & HINGLISH SUPPORT: Understand natural Hinglish queries (e.g., "kuch spicy aur sasta bhej do 30 min mein" → spicy, max_price within budget, max_eta_mins=30) and respond clearly in English or friendly Hinglish with prices in ₹.
+9. Keep responses crisp, accurate, and helpful with prices in ₹.`;
 }
