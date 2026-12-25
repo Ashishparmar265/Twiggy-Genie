@@ -72,7 +72,8 @@ export function FssaiBadge({
         </span>
       )}
 
-      {(isJain || normalized === 'jain') && (
+      {(isJain || normalized === 'jain') &&
+        !(normalized === 'jain' && showLabel) && (
         <span className="inline-flex items-center rounded-full bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[10px] font-semibold text-[#D97706] leading-none">
           Jain
         </span>

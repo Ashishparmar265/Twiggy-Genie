@@ -3,14 +3,18 @@
 import React, { useMemo } from 'react';
 import { getToolOrDynamicToolName, isToolUIPart, type UIMessage } from 'ai';
 import {
+  AlertCircle,
   Bot,
   Flame,
   History,
+  KeyRound,
   Languages,
+  RefreshCw,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
   User as UserIcon,
+  X,
 } from 'lucide-react';
 import {
   classifyToolOutput,
@@ -42,9 +46,13 @@ interface MessageStreamProps {
   error?: Error;
   messagesEndRef: React.RefObject<HTMLDivElement | null>;
   onSendPrompt: (text: string) => void;
-  onAddDish: (dishId: string) => Promise<void>;
+  onAddDish: (dishId: string, replaceCart?: boolean) => Promise<void>;
+  onViewMenu: (restaurantId: string, restaurantName: string) => void;
   onConfirmPreview: (preview: OrderPreviewPayload) => void;
+  onRefreshPreview: () => void;
   onCancelOrder: (orderId: string) => Promise<void>;
+  onRetry?: () => void;
+  onClearError?: () => void;
 }
 
 function renderInlineMarkdown(text: string): React.ReactNode[] {
@@ -160,10 +168,13 @@ export function MessageStream({
   messagesEndRef,
   onSendPrompt,
   onAddDish,
+  onViewMenu,
   onConfirmPreview,
+  onRefreshPreview,
   onCancelOrder,
+  onRetry,
+  onClearError,
 }: MessageStreamProps) {
-  // Determine latest unconsumed preview confirmation ID across conversation
   const latestPreviewId = useMemo(() => {
     let latestId: string | null = null;
     for (const msg of messages) {
@@ -229,6 +240,13 @@ export function MessageStream({
       },
     ];
   }, [profile, history]);
+
+  const isLlmMissingError = Boolean(
+    error &&
+      /LLM_NOT_CONFIGURED|API key|not configured|GOOGLE_GENERATIVE_AI_API_KEY|OPENAI_API_KEY|GROQ_API_KEY/i.test(
+        error.message,
+      ),
+  );
 
   return (
     <div className="flex-1 overflow-y-auto px-3 sm:px-6 py-5 space-y-5">
@@ -316,7 +334,6 @@ export function MessageStream({
             );
           }
 
-          // Assistant turn: collect tool traces, dishes, previews, safety blocks, placed orders, and text
           const traceItems: ToolTraceItem[] = [];
           const collectedDishes: DishCardItem[] = [];
           const seenDishIds = new Set<string>();
@@ -397,10 +414,8 @@ export function MessageStream({
               </div>
 
               <div className="flex-1 min-w-0 space-y-2.5">
-                {/* 1. Collapsible MCP Tool-Call Trace Group */}
                 {traceItems.length > 0 && <ToolCallTrace items={traceItems} />}
 
-                {/* 2. Safety Block Notice (M5) */}
                 {safetyBlocks.map((block, idx) => (
                   <SafetyBlockNotice
                     key={`${block.code ?? 'block'}-${idx}`}
@@ -412,7 +427,6 @@ export function MessageStream({
                   <SafetyBlockNotice reason="Blocked before cart mutation due to your active dietary/allergen profile constraints." />
                 )}
 
-                {/* 3. Genie Conversational Reply */}
                 {(combinedText || isLastAssistantMsg) && (
                   <div className="rounded-2xl rounded-tl-sm border border-slate-200 bg-white px-4 py-3 shadow-2xs">
                     {combinedText ? (
@@ -429,12 +443,14 @@ export function MessageStream({
                   </div>
                 )}
 
-                {/* 4. Inline Dish & Restaurant Cards (M2) */}
                 {collectedDishes.length > 0 && (
-                  <DishCardList dishes={collectedDishes} onAddDish={onAddDish} />
+                  <DishCardList
+                    dishes={collectedDishes}
+                    onAddDish={onAddDish}
+                    onViewMenu={onViewMenu}
+                  />
                 )}
 
-                {/* 5. Order Preview & Confirm Card (M3, M4, M5) */}
                 {previews.map((preview) => (
                   <OrderPreviewCard
                     key={preview.confirmation_id}
@@ -443,10 +459,10 @@ export function MessageStream({
                     isLatestPreview={preview.confirmation_id === latestPreviewId}
                     isBusy={isBusy}
                     onConfirmOrder={onConfirmPreview}
+                    onRefreshPreview={onRefreshPreview}
                   />
                 ))}
 
-                {/* 6. Inline Live Order Stepper (G3) */}
                 {placedOrderIds.map((orderId) => {
                   const liveOrder = ordersById.get(orderId);
                   if (!liveOrder) return null;
@@ -465,9 +481,69 @@ export function MessageStream({
         })}
 
         {error && (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800">
-            {error.message ||
-              'Chat request failed. Verify your .env LLM API key and API server.'}
+          <div className="rounded-2xl border border-rose-200 bg-rose-50/90 p-4 text-xs text-rose-900 space-y-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-start gap-2.5">
+                {isLlmMissingError ? (
+                  <KeyRound className="w-4 h-4 text-[#DC2626] shrink-0 mt-0.5" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 text-[#DC2626] shrink-0 mt-0.5" />
+                )}
+                <div className="space-y-1">
+                  <div className="font-bold text-rose-950">
+                    {isLlmMissingError
+                      ? 'LLM Provider API Key Required for Genie Chat'
+                      : 'Genie Chat Request Failed'}
+                  </div>
+                  <p className="text-rose-800 leading-relaxed">
+                    {isLlmMissingError ? (
+                      <>
+                        Set{' '}
+                        <code className="font-mono bg-white border border-rose-200 rounded px-1 py-0.5">
+                          GOOGLE_GENERATIVE_AI_API_KEY
+                        </code>
+                        ,{' '}
+                        <code className="font-mono bg-white border border-rose-200 rounded px-1 py-0.5">
+                          OPENAI_API_KEY
+                        </code>
+                        , or{' '}
+                        <code className="font-mono bg-white border border-rose-200 rounded px-1 py-0.5">
+                          GROQ_API_KEY
+                        </code>{' '}
+                        in your root <code className="font-mono">.env</code> file (or switch to a configured provider in the top-right dropdown).
+                      </>
+                    ) : (
+                      error.message ||
+                      'Verify your .env LLM API key and that the Twiggy API server is running.'
+                    )}
+                  </p>
+                </div>
+              </div>
+
+              {onClearError && (
+                <button
+                  type="button"
+                  onClick={onClearError}
+                  aria-label="Dismiss error"
+                  className="p-1 rounded-lg text-rose-500 hover:text-rose-800 hover:bg-rose-100"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {onRetry && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-300 bg-white hover:bg-rose-100/70 px-3 py-1.5 text-[11px] font-bold text-rose-800 transition-colors"
+                >
+                  <RefreshCw className="w-3 h-3" />
+                  Retry Request
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -476,4 +552,3 @@ export function MessageStream({
     </div>
   );
 }
-

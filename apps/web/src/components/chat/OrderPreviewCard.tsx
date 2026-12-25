@@ -7,6 +7,7 @@ import {
   Clock,
   MapPin,
   Receipt,
+  RefreshCw,
   ShieldCheck,
   Store,
 } from 'lucide-react';
@@ -18,6 +19,7 @@ interface OrderPreviewCardProps {
   isLatestPreview: boolean;
   isBusy: boolean;
   onConfirmOrder: (preview: OrderPreviewPayload) => void;
+  onRefreshPreview?: () => void;
 }
 
 function formatRemaining(ms: number): string {
@@ -34,6 +36,7 @@ export function OrderPreviewCard({
   isLatestPreview,
   isBusy,
   onConfirmOrder,
+  onRefreshPreview,
 }: OrderPreviewCardProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [clickedConfirm, setClickedConfirm] = useState(false);
@@ -62,7 +65,7 @@ export function OrderPreviewCard({
           </div>
           <div className="min-w-0">
             <div className="text-xs font-extrabold text-slate-900 uppercase tracking-wide">
-              Order Preview & Confirmation
+              Order Preview &amp; Confirmation
             </div>
             <div className="flex items-center gap-1.5 text-[11px] text-slate-600 truncate">
               <Store className="w-3 h-3 text-[#FC8019]" />
@@ -181,22 +184,34 @@ export function OrderPreviewCard({
           </span>
 
           {isLatestPreview ? (
-            <button
-              type="button"
-              disabled={!canConfirm}
-              onClick={() => {
-                setClickedConfirm(true);
-                onConfirmOrder(preview);
-              }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#FC8019] to-[#FF5200] hover:brightness-105 disabled:opacity-50 px-4 py-2 text-xs font-bold text-white shadow-xs transition-all"
-            >
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              {clickedConfirm
-                ? 'Confirming...'
-                : preview.requires_high_value_ack
-                  ? `Yes, Place High-Value Order (₹${preview.total_amount})`
-                  : `Yes, Place Order (₹${preview.total_amount})`}
-            </button>
+            isExpired && onRefreshPreview ? (
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={onRefreshPreview}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#FC8019] bg-[#FFF7ED] hover:bg-[#FFEDD5] disabled:opacity-50 px-3.5 py-2 text-xs font-bold text-[#C2410C] transition-colors"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Refresh Preview
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={!canConfirm}
+                onClick={() => {
+                  setClickedConfirm(true);
+                  onConfirmOrder(preview);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#FC8019] to-[#FF5200] hover:brightness-105 disabled:opacity-50 px-4 py-2 text-xs font-bold text-white shadow-xs transition-all"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                {clickedConfirm
+                  ? 'Confirming...'
+                  : preview.requires_high_value_ack
+                    ? `Yes, Place High-Value Order (₹${preview.total_amount})`
+                    : `Yes, Place Order (₹${preview.total_amount})`}
+              </button>
+            )
           ) : (
             <span className="text-[11px] font-medium text-slate-400">
               Confirmation processed or superseded
@@ -207,4 +222,3 @@ export function OrderPreviewCard({
     </div>
   );
 }
-

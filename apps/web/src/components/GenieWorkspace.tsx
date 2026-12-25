@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useChat } from '@ai-sdk/react';
 import { DefaultChatTransport, type UIMessage } from 'ai';
-import { Mic, MicOff, Send } from 'lucide-react';
+import { Mic, MicOff, Send, Square } from 'lucide-react';
 import { useOrderStatusSSE } from '@/hooks/useOrderStatusSSE';
 import { useVoiceInput } from '@/hooks/useVoiceInput';
 import type { LlmProviderName } from '@/lib/llm';
@@ -27,6 +27,12 @@ interface GenieWorkspaceProps {
   onLogout: () => void;
 }
 
+const MAX_PERSISTED_MESSAGES = 40;
+
+function chatStorageKey(profileId: string): string {
+  return `twiggy_chat_history_${profileId}`;
+}
+
 export function GenieWorkspace({
   apiBase,
   token,
@@ -47,6 +53,7 @@ export function GenieWorkspace({
 
   const [inputText, setInputText] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const hydratedProfileIdRef = useRef<string | null>(null);
 
   const {
     cart,
@@ -78,14 +85,56 @@ export function GenieWorkspace({
     [token, provider],
   );
 
-  const { messages, sendMessage, status, error, setMessages } = useChat<
-    UIMessage<GenieMessageMetadata>
-  >({
+  const {
+    messages,
+    sendMessage,
+    status,
+    error,
+    setMessages,
+    stop,
+    regenerate,
+    clearError,
+  } = useChat<UIMessage<GenieMessageMetadata>>({
     id: `genie-${profile.id}`,
     transport,
   });
 
   const isBusy = status === 'submitted' || status === 'streaming';
+
+  // Restore persisted chat history on mount / profile switch
+  useEffect(() => {
+    if (hydratedProfileIdRef.current === profile.id) return;
+    hydratedProfileIdRef.current = profile.id;
+
+    try {
+      const saved = window.localStorage.getItem(chatStorageKey(profile.id));
+      if (!saved) return;
+      const parsed = JSON.parse(saved) as UIMessage<GenieMessageMetadata>[];
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        setMessages(parsed);
+      }
+    } catch {
+      // Ignore corrupted localStorage entries
+    }
+  }, [profile.id, setMessages]);
+
+  // Persist completed messages per user across page refreshes
+  useEffect(() => {
+    if (isBusy || hydratedProfileIdRef.current !== profile.id) return;
+    try {
+      const key = chatStorageKey(profile.id);
+      if (messages.length === 0) {
+        window.localStorage.removeItem(key);
+      } else {
+        window.localStorage.setItem(
+          key,
+          JSON.stringify(messages.slice(-MAX_PERSISTED_MESSAGES)),
+        );
+      }
+    } catch {
+      // Ignore quota errors
+    }
+  }, [messages, isBusy, profile.id]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -104,10 +153,11 @@ export function GenieWorkspace({
       const trimmed = text.trim();
       if (!trimmed || isBusy) return;
       if (voice.listening) voice.stopListening();
+      clearError();
       setInputText('');
       await sendMessage({ text: trimmed });
     },
-    [isBusy, sendMessage, voice],
+    [isBusy, sendMessage, voice, clearError],
   );
 
   const handleConfirmPreview = useCallback(
@@ -121,8 +171,8 @@ export function GenieWorkspace({
   );
 
   const handleQuickAddDish = useCallback(
-    async (dishId: string) => {
-      await addToCart(dishId, 1, false);
+    async (dishId: string, replaceCart = false) => {
+      await addToCart(dishId, 1, replaceCart);
     },
     [addToCart],
   );
@@ -134,7 +184,7 @@ export function GenieWorkspace({
 
   return (
     <div className="h-screen flex bg-[#FAFAFA] text-[#111827] overflow-hidden">
-      {/* Zone 1: Left Sidebar (Collapsible on Desktop, Drawer on Mobile) */}
+      {/* Zone 1: Left Sidebar */}
       <LeftSidebar
         profile={profile}
         orders={orders}
@@ -145,6 +195,8 @@ export function GenieWorkspace({
         onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
         onCloseMobile={() => setMobileMenuOpen(false)}
         onNewOrder={() => {
+          window.localStorage.removeItem(chatStorageKey(profile.id));
+          clearError();
           setMessages([]);
           setHighlightedOrderId(null);
         }}
@@ -158,12 +210,14 @@ export function GenieWorkspace({
         onOpenProfile={() => setShowProfileModal(true)}
         onOpenMcpModal={() => setShowMcpModal(true)}
         onLogout={() => {
+          window.localStorage.removeItem(chatStorageKey(profile.id));
+          clearError();
           setMessages([]);
           onLogout();
         }}
       />
 
-      {/* Zone 2: Center Stage — Persistent Guardrail Strip + Genie Chat */}
+      {/* Zone 2: Center Stage */}
       <main className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#FAFAFA]">
         <GuardrailBar
           profile={profile}
@@ -187,11 +241,24 @@ export function GenieWorkspace({
           messagesEndRef={messagesEndRef}
           onSendPrompt={(text) => void handleSendPrompt(text)}
           onAddDish={handleQuickAddDish}
+          onViewMenu={(restId, restName) => {
+            void handleSendPrompt(`Show the menu for ${restName} (${restId})`);
+          }}
           onConfirmPreview={handleConfirmPreview}
+          onRefreshPreview={() => {
+            void handleSendPrompt(
+              'Refresh my order preview for the current cart.',
+            );
+          }}
           onCancelOrder={cancelOrder}
+          onRetry={() => {
+            clearError();
+            void regenerate();
+          }}
+          onClearError={clearError}
         />
 
-        {/* Chat Composer with Voice Mic Button */}
+        {/* Chat Composer with Voice Mic & Stop Streaming */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -242,22 +309,33 @@ export function GenieWorkspace({
                 )}
               </button>
 
-              <button
-                type="submit"
-                disabled={isBusy || !inputText.trim()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#FC8019] to-[#FF5200] hover:brightness-105 disabled:opacity-45 px-3.5 py-2 text-xs font-bold text-white shadow-2xs transition-all shrink-0"
-              >
-                <Send className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">
-                  {isBusy ? 'Thinking...' : 'Send'}
-                </span>
-              </button>
+              {isBusy ? (
+                <button
+                  type="button"
+                  onClick={() => void stop()}
+                  title="Stop response"
+                  aria-label="Stop response"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 px-3.5 py-2 text-xs font-bold text-white shadow-2xs transition-all shrink-0"
+                >
+                  <Square className="w-3 h-3 fill-white" />
+                  <span className="hidden sm:inline">Stop</span>
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={!inputText.trim()}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#FC8019] to-[#FF5200] hover:brightness-105 disabled:opacity-45 px-3.5 py-2 text-xs font-bold text-white shadow-2xs transition-all shrink-0"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Send</span>
+                </button>
+              )}
             </div>
           </div>
         </form>
       </main>
 
-      {/* Zone 3: Right Sticky Panel — Live Cart & Order Stepper */}
+      {/* Zone 3: Right Sticky Panel */}
       <RightPanel
         cart={cart}
         orders={orders}
