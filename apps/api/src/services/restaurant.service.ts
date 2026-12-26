@@ -1,7 +1,11 @@
 import { prisma, type User } from '@twiggy/db';
 import {
+  allergensFromExcludedTerms,
+  applySessionConstraints,
   BREAKFAST_DISH_KEYWORDS,
   calculateEtaMins,
+  calculatePricing,
+  estimateQuantityTotal,
   evaluateDishSafety,
   extractQueryIntent,
   GuardrailError,
@@ -75,6 +79,9 @@ export interface SearchCandidateFilters {
   min_rating?: number;
   max_eta_mins?: number;
   spice_level?: SpiceInput;
+  quantity?: number;
+  diet?: string;
+  allergens?: string[];
 }
 
 export type EvaluatedRestaurantCandidate =
@@ -299,11 +306,19 @@ export function evaluateRestaurantCandidate(
 }
 
 export async function searchRestaurants(
-  user: User,
+  profileUser: User,
   input: SearchCandidateFilters,
 ) {
-  const userCity = normalizeCity(user.city) ?? user.city;
   const intent = extractQueryIntent(input.query);
+  // "no peanuts" in the query blocks every peanut-tagged dish, not just ones named "peanut".
+  const user = applySessionConstraints(profileUser, {
+    diet: input.diet,
+    allergens: [
+      ...(input.allergens ?? []),
+      ...allergensFromExcludedTerms(intent.excludedTerms),
+    ],
+  });
+  const userCity = normalizeCity(user.city) ?? user.city;
   const spiceRange = normalizeSpiceFilter(
     input.spice_level ?? intent.inferredSpice,
   );
@@ -355,7 +370,27 @@ export async function searchRestaurants(
   }
 
   primaryResults.sort((a, b) => b.score - a.score);
-  const restaurantsOut = primaryResults.map((r) => r.payload);
+  const quantity = input.quantity;
+  const withQuantityTotal = <T extends { price: number }>(dish: T) =>
+    quantity !== undefined
+      ? {
+          ...dish,
+          total_for_quantity: calculatePricing([{ unitPrice: dish.price, quantity }])
+            .totalAmount,
+        }
+      : dish;
+
+  const restaurantsOut = primaryResults.map((r) => ({
+    ...r.payload,
+    matching_dishes: r.payload.matching_dishes.map(withQuantityTotal),
+  }));
+  const alternatives =
+    restaurantsOut.length === 0 && partialResults.length > 0
+      ? partialResults.slice(0, 5).map((p) => ({
+          ...p,
+          matching_dishes: p.matching_dishes.map(withQuantityTotal),
+        }))
+      : undefined;
 
   return {
     city: userCity,
@@ -363,21 +398,72 @@ export async function searchRestaurants(
     user_allergens: user.allergens,
     total_matches: restaurantsOut.length,
     restaurants: restaurantsOut,
-    ...(restaurantsOut.length === 0 && partialResults.length > 0
-      ? { alternative_suggestions: partialResults.slice(0, 5) }
-      : {}),
+    ...(alternatives ? { alternative_suggestions: alternatives } : {}),
+    quantity_estimate:
+      quantity !== undefined
+        ? buildQuantityEstimate(user, quantity, restaurantsOut, alternatives, restaurants)
+        : null,
   };
 }
 
-export async function getMenu(
+/**
+ * Prices the requested quantity from what the agent will actually offer: the matching
+ * dishes, else the alternative suggestions, else the cheapest dish in the city that is
+ * safe for this user (so "10 biryanis" still gets a total when no biryani exists).
+ */
+function buildQuantityEstimate(
   user: User,
+  quantity: number,
+  matches: ReadonlyArray<{ matching_dishes: ReadonlyArray<{ price: number }> }>,
+  alternatives: ReadonlyArray<{ matching_dishes: ReadonlyArray<{ price: number }> }> | undefined,
+  cityRestaurants: SearchCandidateRestaurant[],
+) {
+  const pricesOf = (
+    groups: ReadonlyArray<{ matching_dishes: ReadonlyArray<{ price: number }> }>,
+  ) => groups.flatMap((g) => g.matching_dishes.map((d) => d.price));
+
+  const matchPrices = pricesOf(matches);
+  if (matchPrices.length > 0) {
+    return estimateQuantityTotal(quantity, matchPrices, user.budget, 'matching_dishes');
+  }
+  const alternativePrices = alternatives ? pricesOf(alternatives) : [];
+  if (alternativePrices.length > 0) {
+    return estimateQuantityTotal(
+      quantity,
+      alternativePrices,
+      user.budget,
+      'alternative_suggestions',
+    );
+  }
+  let cheapest: number | undefined;
+  for (const restaurant of cityRestaurants) {
+    for (const dish of restaurant.dishes) {
+      if (
+        dish.isAvailable &&
+        (cheapest === undefined || dish.price < cheapest) &&
+        evaluateDishSafety(user, dish, restaurant).safe
+      ) {
+        cheapest = dish.price;
+      }
+    }
+  }
+  return cheapest === undefined
+    ? null
+    : estimateQuantityTotal(quantity, [cheapest], user.budget, 'cheapest_safe_dish');
+}
+
+export async function getMenu(
+  profileUser: User,
   input: {
     restaurant_id: string;
     max_price?: number;
     spice_level?: SpiceInput;
     include_incompatible?: boolean;
+    diet?: string;
+    allergens?: string[];
   },
 ) {
+  const user = applySessionConstraints(profileUser, input);
   const restaurantId = normalizeCatalogId(input.restaurant_id);
   const restaurant = await prisma.restaurant.findUnique({
     where: { id: restaurantId },

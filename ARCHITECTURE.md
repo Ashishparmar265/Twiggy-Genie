@@ -50,13 +50,16 @@ Prisma models in [schema.prisma](file:///d:/ML%20project/food%20dilevery/package
 - **`carts` & `cart_items`**: One cart per user (`user_id` unique) enforcing single-restaurant scoping (`restaurant_id` reset to `null` when empty).
 - **`order_confirmations`**: 5-minute TTL, single-use (`used`), FK to `restaurants` and `users`, stores itemized `cart_snapshot`, `subtotal`, `delivery_fee`, `taxes`, `total_amount`, `delivery_instructions`, and `requires_high_value_ack` (`total_amount > 2000`).
 - **`orders`**: Stores immutable `items_snapshot`, pricing breakdown, unique `confirmation_id` (FK to `order_confirmations`), `status` (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED | CANCELLED`), `eta_mins`, and per-stage timestamps (`placed_at`, `accepted_at`, `preparing_at`, `out_for_delivery_at`, `delivered_at`, `cancelled_at`).
-- **`group_orders`, `group_participants`, & `group_cart_items`**: Added cleanly via versioned migration `20261225165000_add_group_orders`. `group_orders` manages city-scoped shareable sessions (`OPEN | LOCKED | PLACED | CANCELLED | EXPIRED`) with unique 8-character `share_code` and `order_id` FK once placed; `group_participants` tracks host + passwordless friend tokens (`participant_token_hash`, `is_ready`); `group_cart_items` tracks per-friend dish additions with proportional ₹30 delivery + 5% GST bill splitting (`computeGroupBillSplits`).
+- **`group_orders`, `group_participants`, & `group_cart_items`**: Added cleanly via versioned migration `20261225165000_add_group_orders`. `group_orders` manages city-scoped shareable sessions (`OPEN | LOCKED | PLACED | CANCELLED | EXPIRED`) with unique 8-character `share_code` and `order_id` FK once placed; `group_participants` tracks host + passwordless friend tokens (`participant_token_hash`, `is_ready`); `group_cart_items` tracks per-friend dish additions with proportional bill splitting of any delivery fee and GST (`computeGroupBillSplits`; both are ₹0 under the current GST-inclusive pricing).
 
 ---
 
 ## 4. Deterministic M5 Guardrails & Security Layers
 
 Prompt instructions alone are treated as non-deterministic; all safety invariants execute in TypeScript (`packages/shared` + `apps/api`) before any DB mutation:
+
+- **Session constraints only tighten:** `search_restaurants`, `get_menu` and `add_to_cart` accept an optional `diet` / `allergens` the user states in conversation. `applySessionConstraints` merges them with the profile (stricter diet wins, allergens unioned) before the checks below, so an external MCP client can add restrictions but never remove one. The MCP server also sends `instructions` at `initialize` so clients other than Genie get the checkout and budget rules.
+- **Bulk totals are computed, not guessed:** with `quantity`, `search_restaurants` returns `quantity_estimate` from the pure `estimateQuantityTotal` helper (same pricing as `preview_order`), including whether the total crosses ₹2,000 or the profile budget and a ready-to-say message. The agent relays it; the ₹2,000 and budget gates at `place_order` still apply regardless.
 
 1. **Dietary Compatibility Matrix:**
    - `jain` → `veg` only AND `dish.is_jain === true`

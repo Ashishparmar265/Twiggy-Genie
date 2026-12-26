@@ -1,5 +1,73 @@
 import type { DishDietType, UserDiet } from './constants';
-import { normalizeAllergens, normalizeCity } from './normalization';
+import {
+  normalizeAllergen,
+  normalizeAllergens,
+  normalizeCity,
+  normalizeDiet,
+} from './normalization';
+
+/** Higher = stricter. Each diet allows a subset of the dishes the one before it allows. */
+const DIET_STRICTNESS: Record<UserDiet, number> = {
+  nonveg: 0,
+  eggetarian: 1,
+  veg: 2,
+  jain: 3,
+};
+
+export function stricterDiet(a: UserDiet, b: UserDiet): UserDiet {
+  return DIET_STRICTNESS[b] > DIET_STRICTNESS[a] ? b : a;
+}
+
+/**
+ * Words that, after "no"/"without", name an allergen itself rather than an ingredient.
+ * "no peanuts" must block every dish tagged peanut; "no paneer" only drops dishes named
+ * paneer (the query-term exclusion), not every dairy dish.
+ */
+const ALLERGEN_NAME_WORDS = new Set([
+  'peanut', 'peanuts', 'groundnut', 'groundnuts',
+  'nut', 'nuts', 'treenut', 'treenuts',
+  'gluten', 'wheat',
+  'soy', 'soya',
+  'dairy', 'lactose', 'milk',
+  'egg', 'eggs',
+  'shellfish', 'prawn', 'prawns', 'shrimp',
+]);
+
+/** Allergens named in "no X"/"without X" phrases, canonicalized ("no peanuts" → peanut). */
+export function allergensFromExcludedTerms(terms: readonly string[] | undefined): string[] {
+  if (!terms) return [];
+  return normalizeAllergens(
+    terms.filter((t) => ALLERGEN_NAME_WORDS.has(t.trim().toLowerCase())),
+  );
+}
+
+export interface SessionConstraints {
+  /** Diet stated in the conversation; only ever tightens the profile diet. */
+  diet?: string;
+  /** Allergens stated in the conversation; added to the profile allergens. */
+  allergens?: readonly string[];
+}
+
+/**
+ * Merges constraints a user states in conversation with their stored profile.
+ * The result is never looser than the profile: the stricter diet wins and allergens
+ * are unioned, so an external MCP client cannot use these to relax a guardrail.
+ */
+export function applySessionConstraints<
+  T extends { diet: UserDiet; allergens: readonly string[] },
+>(user: T, constraints: SessionConstraints | undefined): T {
+  if (!constraints) return user;
+  const statedDiet = constraints.diet ? normalizeDiet(constraints.diet) : null;
+  const extraAllergens = (constraints.allergens ?? [])
+    .map(normalizeAllergen)
+    .filter(Boolean);
+  if (!statedDiet && extraAllergens.length === 0) return user;
+  return {
+    ...user,
+    diet: statedDiet ? stricterDiet(user.diet, statedDiet) : user.diet,
+    allergens: normalizeAllergens([...user.allergens, ...extraAllergens]),
+  } as T;
+}
 
 export type GuardrailErrorCode =
   | 'DIET_VIOLATION'

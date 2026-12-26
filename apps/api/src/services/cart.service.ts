@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { prisma, type User } from '@twiggy/db';
 import {
+  applySessionConstraints,
   assertDishSafeForUser,
   calculateEtaMins,
   calculatePricing,
@@ -98,14 +99,17 @@ export async function viewCart(user: User) {
 }
 
 export async function addToCart(
-  user: User,
+  profileUser: User,
   input: {
     dish_id: string;
     quantity: number;
     mode?: 'add' | 'set';
     replace_cart?: boolean;
+    diet?: string;
+    allergens?: string[];
   },
 ) {
+  const user = applySessionConstraints(profileUser, input);
   input = { ...input, dish_id: normalizeCatalogId(input.dish_id) };
   const dish = await prisma.dish.findUnique({
     where: { id: input.dish_id },

@@ -9,7 +9,8 @@
     "GROQ_API_KEY",
     "API_PORT",
     "NEXT_PUBLIC_API_URL",
-    "MCP_SERVER_URL"
+    "MCP_SERVER_URL",
+    "TWIGGY_DB_TESTS"
   ],
   "tasks": {
     "build": {

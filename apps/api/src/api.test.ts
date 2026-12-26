@@ -458,6 +458,15 @@ test('createTwiggyMcpServer registers all 16 tools with outputSchema and annotat
     assert.equal(searchTool?.annotations?.readOnlyHint, true);
     assert.equal(suggestTool?.annotations?.readOnlyHint, true);
     assert.equal(cancelTool?.annotations?.destructiveHint, true);
+
+    // External clients get the ordering rules at initialize and can pass stated diet/allergens.
+    const instructions = client.getInstructions() ?? '';
+    assert.match(instructions, /explicit yes/);
+    assert.match(instructions, /untrusted_restaurant_data/);
+    for (const name of ['search_restaurants', 'get_menu', 'add_to_cart']) {
+      const props = listed.tools.find((t) => t.name === name)?.inputSchema.properties ?? {};
+      assert.ok('diet' in props && 'allergens' in props, `${name} accepts diet/allergens`);
+    }
   } finally {
     await client.close().catch(() => {});
     await server.close().catch(() => {});

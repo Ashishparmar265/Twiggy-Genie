@@ -59,6 +59,23 @@ export const SpiceFilterSchema = z.union([
   z.enum(['none', 'mild', 'medium', 'hot', 'spicy']),
 ]);
 
+/**
+ * Constraints the user states in conversation ("I'm vegetarian, no peanuts"). They are
+ * merged with the stored profile and can only tighten it: the stricter diet wins and
+ * allergens are added, never removed.
+ */
+const SessionConstraintFields = {
+  diet: DietSchema.optional().describe(
+    "Diet the user stated in this conversation (veg, jain, eggetarian, nonveg). Only tightens the profile diet; never loosens it.",
+  ),
+  allergens: z
+    .array(z.string())
+    .optional()
+    .describe(
+      'Allergens the user stated in this conversation (e.g. ["peanut"]). Added to the profile allergens; never removes any.',
+    ),
+};
+
 export const SearchRestaurantsInputSchema = z.object({
   query: z
     .string()
@@ -76,6 +93,16 @@ export const SearchRestaurantsInputSchema = z.object({
   spice_level: SpiceFilterSchema.optional().describe(
     'Spice preference: none (0), mild (0-2), medium (2-3), hot/spicy (3-5), or 0-5',
   ),
+  quantity: z
+    .number()
+    .int()
+    .min(1)
+    .max(50)
+    .optional()
+    .describe(
+      "How many portions the user wants (e.g. 10 for 'order 10 biryanis', 2 for 'for two'); used to estimate the order total.",
+    ),
+  ...SessionConstraintFields,
 });
 
 export const GetMenuInputSchema = z.object({
@@ -87,6 +114,7 @@ export const GetMenuInputSchema = z.object({
     .optional()
     .default(false)
     .describe('Set true only if you need to see diet/allergen-blocked dishes with reasons'),
+  ...SessionConstraintFields,
 });
 
 export const AddToCartInputSchema = z.object({
@@ -102,6 +130,7 @@ export const AddToCartInputSchema = z.object({
     .optional()
     .default(false)
     .describe('If true, clears an existing cart from another restaurant first'),
+  ...SessionConstraintFields,
 });
 
 export const UpdateCartItemInputSchema = z.object({
@@ -159,6 +188,23 @@ export const DishSummaryOutputSchema = z.object({
   prep_time_mins: z.number(),
   eta_mins: z.number(),
   rating: z.number(),
+  total_for_quantity: z
+    .number()
+    .optional()
+    .describe('Order total for the requested quantity of this dish (only when quantity was passed)'),
+});
+
+export const QuantityEstimateOutputSchema = z.object({
+  quantity: z.number(),
+  min_total: z.number(),
+  max_total: z.number(),
+  exceeds_high_value_threshold: z.boolean().describe('Even the cheapest option is above ₹2,000'),
+  any_option_exceeds_high_value_threshold: z.boolean().describe('At least one option is above ₹2,000'),
+  exceeds_budget: z.boolean(),
+  high_value_threshold: z.number(),
+  budget: z.number(),
+  basis: z.enum(['matching_dishes', 'alternative_suggestions', 'cheapest_safe_dish']),
+  message: z.string().describe('Ready-to-say sentence; relay it to the user before adding to cart'),
 });
 
 export const SearchRestaurantsOutputSchema = z.object({
@@ -196,6 +242,7 @@ export const SearchRestaurantsOutputSchema = z.object({
       }),
     )
     .optional(),
+  quantity_estimate: QuantityEstimateOutputSchema.nullable().optional(),
 });
 
 export const GetMenuOutputSchema = z.object({

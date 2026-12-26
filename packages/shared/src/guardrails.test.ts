@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  allergensFromExcludedTerms,
+  estimateQuantityTotal,
+  SearchRestaurantsOutputSchema,
+  applySessionConstraints,
   assertDishSafeForUser,
+  SearchRestaurantsInputSchema,
+  stricterDiet,
   buildGenieSystemPrompt,
   calculateEtaMins,
   calculatePricing,
@@ -974,4 +980,125 @@ test('Extra hardening matrix: SEC-01, LNG-01..04, LNG-06, VOX-04, CTX-01', () =>
   assert.equal(beforeMidnightIst.localTimeIST, '23:59 IST');
   assert.equal(afterMidnightIst.timeSlot, 'late_night');
   assert.equal(afterMidnightIst.localTimeIST, '00:01 IST');
+});
+
+test('applySessionConstraints only tightens the profile: stricter diet wins, allergens are unioned', () => {
+  const profile = { id: 'u1', city: 'Bengaluru', diet: 'nonveg' as const, allergens: ['shellfish'] };
+
+  const tightened = applySessionConstraints(profile, { diet: 'Vegetarian', allergens: ['Peanuts'] });
+  assert.equal(tightened.diet, 'veg');
+  assert.deepEqual([...tightened.allergens].sort(), ['peanut', 'shellfish']);
+  assert.equal(tightened.id, 'u1');
+
+  // A stated diet can never loosen a stricter profile diet.
+  const jainUser = { ...profile, diet: 'jain' as const };
+  assert.equal(applySessionConstraints(jainUser, { diet: 'nonveg' }).diet, 'jain');
+
+  // Unknown diet strings and empty input leave the profile untouched.
+  assert.equal(applySessionConstraints(profile, { diet: 'pescatarian' }), profile);
+  assert.equal(applySessionConstraints(profile, {}), profile);
+  assert.equal(applySessionConstraints(profile, undefined), profile);
+
+  assert.equal(stricterDiet('eggetarian', 'veg'), 'veg');
+  assert.equal(stricterDiet('veg', 'eggetarian'), 'veg');
+});
+
+test('session constraints block dishes the profile alone would allow', () => {
+  const profile = { city: 'Bengaluru', diet: 'nonveg' as const, allergens: [] as string[] };
+  const restaurant = { id: 'R001', name: 'Test', city: 'Bengaluru', isOpen: true };
+  const peanutCurry = {
+    id: 'D1', name: 'Kung Pao Paneer', dietType: 'veg' as const, isJain: false,
+    allergens: ['peanut'], isAvailable: true,
+  };
+  const chicken = { ...peanutCurry, id: 'D2', name: 'Chicken Tikka', dietType: 'nonveg' as const, allergens: [] };
+
+  assert.equal(evaluateDishSafety(profile, peanutCurry, restaurant).safe, true);
+  const session = applySessionConstraints(profile, { diet: 'veg', allergens: ['groundnut'] });
+  assert.throws(() => assertDishSafeForUser(session, peanutCurry, restaurant), /peanut/);
+  assert.throws(() => assertDishSafeForUser(session, chicken, restaurant), /incompatible/);
+});
+
+test('allergensFromExcludedTerms maps allergen words but not ingredient words', () => {
+  assert.deepEqual(allergensFromExcludedTerms(extractQueryIntent('spicy curry, no peanuts').excludedTerms), ['peanut']);
+  assert.deepEqual(allergensFromExcludedTerms(['nuts', 'dairy']), ['tree_nut', 'dairy']);
+  // "no paneer" excludes dishes named paneer elsewhere; it must not ban all dairy.
+  assert.deepEqual(allergensFromExcludedTerms(extractQueryIntent('thali without paneer').excludedTerms), []);
+  assert.deepEqual(allergensFromExcludedTerms(undefined), []);
+});
+
+test('SearchRestaurantsInputSchema accepts stated diet synonyms and allergens', () => {
+  const parsed = SearchRestaurantsInputSchema.parse({ query: 'biryani', diet: 'Vegetarian', allergens: ['peanuts'] });
+  assert.equal(parsed.diet, 'veg');
+  assert.deepEqual(parsed.allergens, ['peanuts']);
+});
+
+test('Genie prompt warns up front about bulk orders above ₹2,000 and the profile budget', () => {
+  const prompt = buildGenieSystemPrompt(
+    { id: 'u-5', city: 'Pune', address: 'FC Road', diet: 'veg', allergens: [], budget: 400 },
+    null,
+  );
+  assert.match(prompt, /QUANTITY \/ HIGH-VALUE HEADS-UP/);
+  assert.match(prompt, /pass quantity to search_restaurants/);
+  assert.match(prompt, /ALWAYS include quantity_estimate\.message/);
+  assert.match(prompt, /above ₹2,000 and above your ₹400 budget/);
+});
+
+test('estimateQuantityTotal flags the ₹2,000 gate and the budget from real prices', () => {
+  const bulk = estimateQuantityTotal(10, [272, 343], 400, 'alternative_suggestions');
+  assert.ok(bulk);
+  assert.equal(bulk.min_total, 2720);
+  assert.equal(bulk.max_total, 3430);
+  assert.equal(bulk.exceeds_high_value_threshold, true);
+  assert.equal(bulk.any_option_exceeds_high_value_threshold, true);
+  assert.equal(bulk.exceeds_budget, true);
+  assert.equal(bulk.basis, 'alternative_suggestions');
+  assert.match(bulk.message, /10 portions would cost about ₹2,720–₹3,430/);
+  assert.match(bulk.message, /above ₹2,000 and above your ₹400 budget/);
+
+  const small = estimateQuantityTotal(2, [272], 600, 'matching_dishes');
+  assert.ok(small);
+  assert.equal(small.min_total, 544);
+  assert.equal(small.exceeds_high_value_threshold, false);
+  assert.equal(small.exceeds_budget, false);
+  assert.match(small.message, /2 portions would cost about ₹544, within ₹2,000 and your ₹600 budget/);
+
+  // Budget only.
+  const overBudget = estimateQuantityTotal(2, [272], 400, 'matching_dishes');
+  assert.equal(overBudget?.exceeds_high_value_threshold, false);
+  assert.equal(overBudget?.exceeds_budget, true);
+  assert.doesNotMatch(overBudget!.message, /₹2,000/);
+
+  // Cheapest fits, pricier options cross ₹2,000.
+  const straddle = estimateQuantityTotal(8, [200, 300], 5000, 'matching_dishes');
+  assert.equal(straddle?.exceeds_high_value_threshold, false);
+  assert.equal(straddle?.any_option_exceeds_high_value_threshold, true);
+  assert.match(straddle!.message, /; the pricier options are above ₹2,000, so I'll ask you to confirm again/);
+
+  // The #5 shape: cheapest is under ₹2,000 but over budget, pricier ones cross ₹2,000.
+  const mixed = estimateQuantityTotal(10, [184, 409], 400, 'alternative_suggestions');
+  assert.equal(
+    mixed?.message,
+    "10 portions would cost about ₹1,840–₹4,090, which is above your ₹400 budget, and the pricier options are above ₹2,000, so I'll ask you to confirm again before placing the order.",
+  );
+
+  assert.equal(estimateQuantityTotal(10, [], 400, 'matching_dishes'), null);
+  assert.equal(estimateQuantityTotal(0, [272], 400, 'matching_dishes'), null);
+});
+
+test('search schemas accept quantity and the quantity estimate', () => {
+  assert.equal(SearchRestaurantsInputSchema.parse({ query: 'biryani', quantity: 10 }).quantity, 10);
+  assert.throws(() => SearchRestaurantsInputSchema.parse({ quantity: 0 }));
+  const estimate = estimateQuantityTotal(10, [272], 400, 'cheapest_safe_dish');
+  const out = SearchRestaurantsOutputSchema.parse({
+    city: 'Pune', user_diet: 'veg', user_allergens: [], total_matches: 0, restaurants: [],
+    quantity_estimate: estimate,
+  });
+  assert.equal(out.quantity_estimate?.min_total, 2720);
+  assert.equal(
+    SearchRestaurantsOutputSchema.parse({
+      city: 'Pune', user_diet: 'veg', user_allergens: [], total_matches: 0, restaurants: [],
+      quantity_estimate: null,
+    }).quantity_estimate,
+    null,
+  );
 });

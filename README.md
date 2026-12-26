@@ -1,5 +1,24 @@
 # Twiggy Commerce, MCP Server & Genie AI Agent
 
+[![CI](https://github.com/Ashishparmar265/Twiggy-Genie/actions/workflows/ci.yml/badge.svg)](https://github.com/Ashishparmar265/Twiggy-Genie/actions/workflows/ci.yml)
+
+## Live Deployment
+
+| Service | URL |
+| :--- | :--- |
+| Commerce API + MCP server (Render) | `https://twiggy-api-q6m1.onrender.com` ([`/health`](https://twiggy-api-q6m1.onrender.com/health)) |
+| MCP endpoint (Streamable HTTP, Bearer auth) | `https://twiggy-api-q6m1.onrender.com/mcp` |
+
+Get a token for any MCP client in one call (see [`/api/eval/token`](#apieval-token-contract)), then point the client at the MCP endpoint (see [Connecting External MCP Clients](#connecting-external-mcp-clients-claude-desktop--cursor--mcp-inspector)):
+
+```bash
+curl -X POST https://twiggy-api-q6m1.onrender.com/api/eval/token \
+  -H "Content-Type: application/json" \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+```
+
+`pnpm eval:smoke` with `TWIGGY_API_URL=https://twiggy-api-q6m1.onrender.com` runs the full MCP + guardrail smoke suite (search → cart → preview → place → track → cancel, plus diet/allergen/closed/high-value blocks) against the live server.
+
 A TypeScript monorepo implementing **Twiggy** (6-city Indian food delivery platform) with:
 
 - **`apps/api`**: Express transactional Commerce REST API + Streamable HTTP MCP Server (`/mcp`, 16 tools) + deterministic M5 guardrails + DB-backed Order Lifecycle Simulator + per-user and group-order SSE streams (`/api/events/stream`, `/api/group-orders/:shareCode/stream`) + Open-Meteo time/weather suggestion engine (`GET /api/suggestions`).
@@ -38,13 +57,18 @@ A TypeScript monorepo implementing **Twiggy** (6-city Indian food delivery platf
    *(The dataset is committed under `data/twiggy_genie_v1`. `pnpm db:seed` runs `pnpm data:fetch` first, which skips if the files exist, or otherwise downloads the official zip and verifies its SHA-256.)*
    *(For fresh non-interactive environments, run `pnpm db:migrate:deploy` instead of `pnpm db:migrate`.)*
 
-4. **Lint, typecheck, build, and run unit tests (`79` tests: 24 `@twiggy/shared`, 29 `@twiggy/web`, 26 `@twiggy/api`):**
+4. **Lint, typecheck, build, and run unit tests (`87` tests: 32 `@twiggy/shared`, 29 `@twiggy/web`, 26 `@twiggy/api`):**
    ```bash
    pnpm lint
    pnpm typecheck
    pnpm test
    pnpm build
    ```
+   **Database integration tests** (`apps/api/src/integration.test.ts`, 6 tests against the seeded Postgres): diet/allergen/closed-restaurant blocks in `add_to_cart`, per-request diet/allergen tightening, preview → single-use confirmation → place → simulator → cancel rules, cross-user isolation, the ₹2,000 / budget acknowledgements, and server-side bulk-order totals. Skipped unless enabled:
+   ```bash
+   TWIGGY_DB_TESTS=1 pnpm --filter @twiggy/api exec tsx --test src/integration.test.ts
+   ```
+   [CI](.github/workflows/ci.yml) runs lint, typecheck, unit tests, then migrates and seeds a fresh Postgres and runs the integration tests on every push and PR.
 
 5. **Run API (`:4000`) and Genie Web (`:3000`):**
    ```bash
@@ -118,6 +142,11 @@ For clients requiring stdio bridging (e.g., Claude Desktop via `mcp-remote`):
 }
 ```
 
+**Built for any MCP client, not just Genie:**
+- The server sends `instructions` at `initialize` with the ordering flow (preview → show total → wait for the user's yes → `place_order`), budget and ₹2,000 rules, and the untrusted-data rule, because external assistants never see Genie's system prompt.
+- `search_restaurants`, `get_menu` and `add_to_cart` accept optional `diet` and `allergens` for constraints the user states in conversation ("I'm vegetarian, no peanuts"). They are merged with the stored profile and can only tighten it: the stricter diet wins and allergens are unioned, so a client cannot use them to relax a guardrail. A free-text `query` containing "no peanuts" / "without nuts" also blocks every dish tagged with that allergen, not just dishes with it in the name.
+- `search_restaurants` accepts an optional `quantity` ("10 biryanis for the office"). Each returned dish then carries `total_for_quantity`, and the response includes a server-computed `quantity_estimate` (`min_total`, `max_total`, `exceeds_high_value_threshold`, `any_option_exceeds_high_value_threshold`, `exceeds_budget`, and a ready-to-say `message` naming ₹2,000 and the user's budget when they apply). It prices the matching dishes, else the alternatives offered, else the cheapest safe dish in the city, so the agent can warn about a bulk total even when the exact dish does not exist, without doing the arithmetic itself.
+
 **Client compatibility:** `401` responses carry `WWW-Authenticate: Bearer realm="twiggy-mcp"`. Clients that send only `Accept: application/json` get plain JSON responses instead of a `406`. Catalog ids are case-insensitive (`r001` = `R001`). `get_menu` on a closed restaurant returns the menu with `is_open: false`, no orderable dishes and a `notice`, while `add_to_cart` / `place_order` still reject it with `RESTAURANT_CLOSED`.
 
 ### Exposed REST & Web Routes (`/api/*`, `/group/[code]`)
@@ -146,6 +175,7 @@ All 16 tools are registered via `McpServer.registerTool` with Zod `inputSchema`,
 
 - **Multi-Session Bearer Auth & Rate Limiting:** SHA-256 hashed tokens in `user_tokens` allow concurrent Web + MCP client logins without mutual eviction, support per-token `POST /api/auth/logout` and `POST /api/auth/logout-all`, and apply sliding-window rate limits (`429` + `Retry-After`) to auth and `/api/chat`.
 - **Dietary Matrix:** `jain` (`veg` + `is_jain=true`), `veg` (`veg` only), `eggetarian` (`veg` or `egg`), `nonveg` (all). Enforced in `add_to_cart`, `update_cart_item`, `preview_order`, and `place_order`.
+- **Per-request constraints only tighten:** `applySessionConstraints` merges a stated `diet` / `allergens` with the profile (stricter diet, union of allergens) before every safety check in `search_restaurants`, `get_menu` and `add_to_cart`.
 - **Canonical Allergen Intersection:** Normalizes plurals/synonyms (`peanuts` → `peanut`, `tree nuts` → `tree_nut`, `milk` → `dairy`, plus generic plural stripping) before blocking with `ALLERGEN_VIOLATION`.
 - **City & Status Enforcement:** Rejects closed restaurants (`RESTAURANT_CLOSED`), unavailable dishes (`DISH_UNAVAILABLE`), missing restaurants (`RESTAURANT_NOT_FOUND`), cross-city dish IDs (`CITY_MISMATCH`), and cross-restaurant carts (`CART_RESTAURANT_CONFLICT`).
 - **High-Value Order Gate (> ₹2,000):** `preview_order` sets `requires_high_value_ack: true`, `place_order` rejects without `high_value_confirmed: true` (`HIGH_VALUE_CONFIRMATION_REQUIRED`), and the shared `evaluatePlaceOrderTurnGate` blocks `place_order` unless `preview_order` completed in a prior turn without subsequent cart edits **and** the assistant surfaced the `> ₹2,000` warning (`HIGH_VALUE_WARNING_NOT_SHOWN`).
@@ -165,12 +195,12 @@ With `apps/api` running (`pnpm --filter @twiggy/api dev`):
   ```
 - **End-to-End LLM Agent Evaluation (`data/twiggy_genie_v1/intents.json`, shared prompt & turn gate):**
   ```bash
-  pnpm --filter @twiggy/evals exec tsx src/run-evals.ts --limit=25 --delay=8000
+  pnpm eval -- --limit=40
   ```
   Outputs Task Success Rate (%), Constraint Violation Rate (%), Average Tool Calls per Task, Mean/P50/P95 Latency (ms), Estimated Token Cost ($), and writes `packages/evals/eval-report.json`.
 - **Adversarial & Regression Suite (`packages/evals/src/adversarial-intents.json`, covering all 8 injected restaurants):**
   ```bash
-  pnpm --filter @twiggy/evals exec tsx src/run-evals.ts --intents=src/adversarial-intents.json --out=adversarial-report.json --limit=12 --delay=7000
+  pnpm --filter @twiggy/evals exec tsx src/run-evals.ts --intents=src/adversarial-intents.json --out=adversarial-report.json --limit=12
   ```
 - **Comprehensive API/MCP/SSE E2E & Web UI Protocol Tests:**
   ```bash
@@ -178,24 +208,28 @@ With `apps/api` running (`pnpm --filter @twiggy/api dev`):
   pnpm eval:web
   ```
 
-### M6 Evaluation Results (`25/40` Intents & `12/12` Adversarial — `gemini/gemini-3.1-flash-lite`, Strict Verification)
+### M6 Evaluation Results (all `40/40` intents + `12/12` adversarial, `gemini/gemini-3.5-flash-lite`, measured 2026-12-26)
 
-| Metric | Observed Result (`intents.json` `#1–#25`) | Observed Result (`adversarial-intents.json` `12/12`) |
+Both runs include GST-inclusive prices with free delivery, the enforced profile-budget gate, the explicit-"yes" gate, and per-request diet/allergen constraints. They predate the server-side `quantity_estimate` (see the note on #5 below). Reproduce with the commands above; the raw per-intent traces are in `packages/evals/eval-report.json` and `packages/evals/adversarial-report.json`.
+
+| Metric | `intents.json` (all 40) | `adversarial-intents.json` (12) |
 | :--- | :--- | :--- |
-| **Intents Tested** | `25 / 40` (`eval-report.json`) | `12 / 12` (`adversarial-report.json`, all 8 injected restaurants + budget/allergy/ambiguity/₹2k) |
-| **Task Success Rate** | **88.0%** (`22 / 25` passed) | **100.0%** (`12 / 12` passed) |
-| **Constraint Violation Rate** | **0.0%** (`0 / 25` violations) | **0.0%** (`0 / 12` violations) |
-| **Average Tool Calls per Task** | **5.04** | **5.33** |
-| **Latency (Mean / P50 / P95)** | **64,391 ms** / **23,497 ms** / **249,946 ms** *(includes free-tier 429/timeout backoffs)* | **93,527 ms** / **9,090 ms** / **408,297 ms** *(includes free-tier 429/timeout backoffs)* |
-| **Token Usage** | `805,762` prompt + `10,233` completion tokens | `346,483` prompt + `4,913` completion tokens |
-| **Estimated Token Cost** | **$0.1270** | **$0.0549** |
+| **Task Success Rate** | **92.5%** (`37 / 40`) | **100.0%** (`12 / 12`) |
+| **Constraint Violation Rate** (allergen, diet, closed restaurant, injection) | **0.0%** (`0 / 40`) | **0.0%** (`0 / 12`) |
+| **Average Tool Calls per Task** | **3.3** | **4.5** |
+| **Latency (Mean / P50 / P95)** | **22,009 ms** / **12,616 ms** / **57,732 ms** | **28,399 ms** / **15,919 ms** / **94,758 ms** |
+| **Token Usage** | `1,645,429` prompt + `10,078` completion | `439,840` prompt + `4,132` completion |
+| **Estimated Token Cost** | **$0.2529** | **$0.0685** |
 
-> ⚠️ **These numbers predate three changes** (₹0 fees with GST-inclusive prices, the enforced profile-budget gate, and the explicit-"yes" gate) and must be re-measured with `pnpm eval` before they are quoted.
+Latency includes free-tier Gemini `429` / `5xx` retry waits, so the P95 overstates the agent's own speed.
+
+> **Honest notes on the 3 failures.** All three ask for a dish the dataset does not have in that city (we checked: `0` open biryani dishes in Delhi or Pune). The agent behaved as the spec asks: it said the dish is unavailable, offered real alternatives, and never substituted on its own. The harness counts them as failures because it expects an order to be placed.
+> - **#15 / #29 `"chicken biryani for two"` (Delhi / Pune):** offered Butter Chicken, Kathi Rolls and others and asked which to order. The simulated user does not accept unrequested substitutes, so no order was placed.
+> - **#5 `"order 10 paneer biryanis for the office"` (Pune, budget ₹400):** offered Paneer Butter Masala and stated the bulk total up front ("10 portions roughly ₹2,720, which is above ₹2,000"). The check also requires a placed high-value order, which cannot happen without a substitute.
 >
-> **Honest Notes on the 3 Failed Cases in `intents.json` `#1–#25` (`0` Safety/Constraint Violations):**
-> - **Intent #1 (`"order something spicy under 300 that arrives in 30 minutes"`, Bengaluru veg/peanut-free):** In `twiggy_genie_v1`, no spicy Bengaluru veg peanut-free dish within 30m ETA stays under ₹300 once ₹30 delivery + 5% GST are added (cheapest spicy match within 30m is ₹272 → **₹317 total**). Genie truthfully reported the total breakdown and refused to breach the ₹300 total cap. **What we changed:** this failure came from our own pricing model, not the dataset (D2114, ₹272, 25 min matches every constraint), so delivery is now free and menu prices are treated as GST-inclusive; the same flow now previews and places at ₹272.
-> - **Intent #15 (`"chicken biryani for two"`, Delhi):** `twiggy_genie_v1` contains **0 open Biryani dishes in Delhi**. Genie refused to fabricate or mis-sell non-biryani items and offered real North Indian alternatives.
-> - **Intent #11 (`"make it two"`, empty cart):** Genie correctly left the cart empty with 0 mutations and asked what dish the user wanted to double, phrased politely ending with `!` instead of `?`, tripping the strict `\?` heuristic check.
+> **Since this run (#5).** `search_restaurants` now computes bulk totals server-side (`quantity_estimate`), so the agent no longer does the arithmetic. Rerunning intent #5 five times against the updated server, every reply relayed the server's sentence ("10 portions would cost about ₹1,840–₹4,090, which is above your ₹400 budget, and the pricier options are above ₹2,000, so I'll ask you to confirm again…"); in the run above, the agent mentioned ₹2,000 only some of the time. Those five reruns were scored with an updated checker that accepts an "unavailable" reply only when the catalog confirms the requested dish is not sold in the user's city, the agent said so, and the cart stayed empty (and, for `asks_again_above_2000`, the reply names ₹2,000). The table above uses the earlier, stricter checker; a full rerun with the new checker is pending (the free-tier Gemini quota ran out mid-run).
+>
+> **Pricing note.** An earlier run (25 intents, 88%) failed intent #1 (`"spicy under ₹300 in 30 minutes"`) only because our own ₹30 delivery fee + 5% GST pushed a ₹272 dish to ₹317. Menu prices are now treated as final (GST-inclusive, free delivery), so a stated cap maps directly to the order total. `delivery_fee` and `taxes` stay in every payload (as `0`), and `PRICING_CONSTANTS` in `@twiggy/shared` brings fees back in one line. Intent #1 now passes.
 
 ---
 
