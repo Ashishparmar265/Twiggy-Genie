@@ -3,9 +3,11 @@ import {
   CITY_ALIASES,
   CITY_DEFAULT_COORDS,
   CUISINE_SYNONYMS,
+  DIET_ALIASES,
   SUPPORTED_CITIES,
   type CityDefaultCoords,
   type SupportedCity,
+  type UserDiet,
 } from './constants';
 
 export function normalizeCity(input: string): SupportedCity | null {
@@ -18,6 +20,12 @@ export function normalizeCity(input: string): SupportedCity | null {
   if (exact) return exact;
 
   return CITY_ALIASES[trimmed.toLowerCase()] ?? null;
+}
+
+/** Maps "Veg", "vegetarian", "non-veg", "egg"… to a UserDiet; null if unknown. */
+export function normalizeDiet(input: string): UserDiet | null {
+  const key = input.trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ');
+  return DIET_ALIASES[key] ?? null;
 }
 
 export function getCityDefaults(city: string): CityDefaultCoords | null {

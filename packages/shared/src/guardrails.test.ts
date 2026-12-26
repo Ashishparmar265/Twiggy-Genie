@@ -8,7 +8,11 @@ import {
   calculateRemainingEtaMins,
   CartSummaryOutputSchema,
   detectUserLanguageRegister,
+  EvalTokenSchema,
   evaluateDishSafety,
+  normalizeDiet,
+  SignupSchema,
+  UpdateProfileSchema,
   evaluatePlaceOrderTurnGate,
   isExplicitUserConfirmation,
   normalizeCatalogId,
@@ -54,6 +58,32 @@ test('dietary compatibility matrix enforces all 4 user diets', () => {
   assert.equal(isDishDietCompatible('nonveg', 'veg', false), true);
   assert.equal(isDishDietCompatible('nonveg', 'egg', false), true);
   assert.equal(isDishDietCompatible('nonveg', 'nonveg', false), true);
+});
+
+test('diet normalization accepts casing and synonyms but not vegan', () => {
+  const cases: Array<[string, string]> = [
+    ['Veg', 'veg'],
+    [' VEGETARIAN ', 'veg'],
+    ['pure-veg', 'veg'],
+    ['Jain', 'jain'],
+    ['egg', 'eggetarian'],
+    ['Eggetarian', 'eggetarian'],
+    ['non-veg', 'nonveg'],
+    ['non_veg', 'nonveg'],
+    ['Non Vegetarian', 'nonveg'],
+    ['nonveg', 'nonveg'],
+  ];
+  for (const [input, expected] of cases) {
+    assert.equal(normalizeDiet(input), expected, input);
+    assert.equal(EvalTokenSchema.parse({ diet: input }).diet, expected, `EvalTokenSchema ${input}`);
+  }
+  assert.equal(normalizeDiet('vegan'), null);
+  assert.equal(EvalTokenSchema.safeParse({ diet: 'vegan' }).success, false);
+  assert.equal(EvalTokenSchema.safeParse({ diet: 42 }).success, false);
+  assert.equal(EvalTokenSchema.parse({}).diet, 'veg');
+  assert.equal(SignupSchema.parse({ email: 'a@b.co', password: 'secret1', diet: 'Non-Veg' }).diet, 'nonveg');
+  assert.equal(UpdateProfileSchema.parse({ diet: 'JAIN' }).diet, 'jain');
+  assert.equal(UpdateProfileSchema.parse({}).diet, undefined);
 });
 
 test('allergen normalization maps plural, synonyms, and novel unseen allergens', () => {

@@ -78,6 +78,31 @@ export const CITY_ALIASES: Record<string, SupportedCity> = {
 export const DIET_TYPES = ['veg', 'jain', 'eggetarian', 'nonveg'] as const;
 export type UserDiet = (typeof DIET_TYPES)[number];
 
+/**
+ * Spellings clients send for each diet, keyed after lower-casing and turning
+ * "_" / "-" into spaces. "vegan" is deliberately absent: mapping it to veg would
+ * silently allow dairy, so it is rejected instead.
+ */
+export const DIET_ALIASES: Record<string, UserDiet> = {
+  veg: 'veg',
+  vegetarian: 'veg',
+  veggie: 'veg',
+  'pure veg': 'veg',
+  pureveg: 'veg',
+  jain: 'jain',
+  'jain veg': 'jain',
+  'jain vegetarian': 'jain',
+  eggetarian: 'eggetarian',
+  eggitarian: 'eggetarian',
+  egg: 'eggetarian',
+  'egg veg': 'eggetarian',
+  'ovo vegetarian': 'eggetarian',
+  nonveg: 'nonveg',
+  'non veg': 'nonveg',
+  'non vegetarian': 'nonveg',
+  nonvegetarian: 'nonveg',
+};
+
 export const DISH_DIET_TYPES = ['veg', 'egg', 'nonveg'] as const;
 export type DishDietType = (typeof DISH_DIET_TYPES)[number];
 

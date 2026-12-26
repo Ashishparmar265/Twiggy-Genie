@@ -1,8 +1,14 @@
 import { z } from 'zod';
 import { DIET_TYPES, ORDER_STATUSES, SUPPORTED_CITIES } from './constants';
 import { TIME_SLOTS, WEATHER_CONDITIONS } from './context-suggestions';
+import { normalizeDiet } from './normalization';
 
-export const DietSchema = z.enum(DIET_TYPES);
+// Accepts "Veg", "vegetarian", "non-veg", "egg"… and stores the canonical value.
+// Unknown strings fall through unchanged so the enum reports them.
+export const DietSchema = z.preprocess(
+  (value) => (typeof value === 'string' ? (normalizeDiet(value) ?? value) : value),
+  z.enum(DIET_TYPES),
+);
 
 export const CitySchema = z
   .string()

@@ -20,7 +20,8 @@
     "eval": "node scripts/fetch-dataset.mjs && pnpm --filter @twiggy/evals eval",
     "eval:smoke": "pnpm --filter @twiggy/evals smoke",
     "eval:e2e": "pnpm --filter @twiggy/evals e2e",
-    "eval:web": "pnpm --filter @twiggy/evals verify:web"
+    "eval:web": "pnpm --filter @twiggy/evals verify:web",
+    "eval:hidden": "pnpm --filter @twiggy/evals hidden"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
