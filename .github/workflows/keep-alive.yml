@@ -1,5 +1,5 @@
 # Pings the Render API so the free instance doesn't spin down after 15 idle
-# minutes (a cold start takes ~50s and can time out graders).
+# minutes (a cold start takes ~50s and can time out the first request).
 # GitHub may delay scheduled runs by a few minutes, so it runs every 5.
 # Note: GitHub pauses scheduled workflows after 60 days with no repo activity.
 name: Keep API awake

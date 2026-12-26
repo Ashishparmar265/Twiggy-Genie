@@ -230,7 +230,7 @@ export async function runSmokeVerification() {
     assert.equal(fetchedGroup.share_code, createdGroup.share_code);
     assert.equal(fetchedGroup.status, 'OPEN');
 
-    console.log('ALL LIVE MCP (16 TOOLS) + GUARDRAIL + GROUP + SUGGESTION SMOKE CHECKS PASSED!');
+    console.log('All smoke checks passed (16 tools, guardrails, group orders, suggestions).');
   } finally {
     await client.close();
   }

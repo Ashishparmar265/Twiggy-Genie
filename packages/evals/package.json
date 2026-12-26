@@ -8,9 +8,9 @@
     "typecheck": "tsc --noEmit",
     "eval": "tsx src/run-evals.ts",
     "smoke": "tsx src/smoke-mcp.ts",
-    "e2e": "tsx src/comprehensive-e2e.ts",
+    "e2e": "tsx src/e2e.ts",
     "verify:web": "tsx src/verify-web-live.ts",
-    "hidden": "tsx src/hidden-cases.ts"
+    "contract": "tsx src/contract-tests.ts"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.149",

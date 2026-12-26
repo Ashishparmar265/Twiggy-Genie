@@ -494,7 +494,7 @@ test('computeGroupBillSplits allocates delivery fee and GST proportionally witho
   assert.equal(consumeGroupSseTicket(grpTicket), 'grp-123');
   assert.equal(consumeGroupSseTicket(grpTicket), null);
 
-  // P4-08 exact 60/40 ₹500 subtotal, ₹30 delivery, ₹25 GST -> ₹333 & ₹222
+  // exact 60/40 ₹500 subtotal, ₹30 delivery, ₹25 GST -> ₹333 & ₹222
   const exact6040 = computeGroupBillSplits(
     [
       { id: 'host', subtotal: 300 },
@@ -506,7 +506,7 @@ test('computeGroupBillSplits allocates delivery fee and GST proportionally witho
   assert.equal(exact6040[0]!.shareTotal, 333);
   assert.equal(exact6040[1]!.shareTotal, 222);
 
-  // P4-13 SSE disconnect cleanup removes client cleanly
+  // SSE disconnect cleanup removes client cleanly
   const mockRes = { write: () => true } as unknown as Response;
   const unregister = registerGroupSseClient('grp-cleanup-test', mockRes);
   assert.equal(getGroupSseClientCount('grp-cleanup-test'), 1);
@@ -514,7 +514,7 @@ test('computeGroupBillSplits allocates delivery fee and GST proportionally witho
   assert.equal(getGroupSseClientCount('grp-cleanup-test'), 0);
 });
 
-test('P0-02, P1-03, P3-03 & P3-04: cuisine filter, Hinglish breakfast expansion, weather 15m cache & timeout fallback', async () => {
+test('cuisine filter, Hinglish breakfast expansion, weather 15m cache & timeout fallback', async () => {
   const user = {
     city: 'Bengaluru',
     diet: 'veg' as const,
@@ -562,13 +562,13 @@ test('P0-02, P1-03, P3-03 & P3-04: cuisine filter, Hinglish breakfast expansion,
     ],
   };
 
-  // P0-02: cuisine filter works directly against restaurant.cuisine
+  // cuisine filter works directly against restaurant.cuisine
   const cuisineMatch = evaluateRestaurantCandidate(user, rest, {
     cuisine: 'South Indian',
   });
   assert.equal(cuisineMatch.kind, 'primary');
 
-  // P1-03: "subah ka nashta" matches breakfast dish (Masala Dosa) and excludes Paneer Biryani
+  // "subah ka nashta" matches breakfast dish (Masala Dosa) and excludes Paneer Biryani
   const nashtaMatch = evaluateRestaurantCandidate(user, rest, {
     query: 'subah ka nashta',
   });
@@ -580,7 +580,7 @@ test('P0-02, P1-03, P3-03 & P3-04: cuisine filter, Hinglish breakfast expansion,
     );
   }
 
-  // P3-03: Weather cache makes only 1 outbound fetch across consecutive calls
+  // Weather cache makes only 1 outbound fetch across consecutive calls
   let fetchCount = 0;
   const cacheFetch = mock.method(globalThis, 'fetch', async () => {
     fetchCount += 1;
@@ -601,7 +601,7 @@ test('P0-02, P1-03, P3-03 & P3-04: cuisine filter, Hinglish breakfast expansion,
     cacheFetch.mock.restore();
   }
 
-  // P3-04: Open-Meteo timeout/error gracefully returns pleasant fallback
+  // Open-Meteo timeout/error gracefully returns pleasant fallback
   const failFetch = mock.method(globalThis, 'fetch', async () => {
     throw new Error('ETIMEDOUT');
   });

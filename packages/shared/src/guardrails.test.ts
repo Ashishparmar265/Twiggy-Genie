@@ -806,26 +806,26 @@ test('IST time slots, weather classification, and context dish scoring prioritiz
 });
 
 test('Phase 1 & Phase 3 matrix: Hinglish precedence, breakfast expansion, allergen blocks, and IST/weather boundaries', () => {
-  // P1-01: "bhai kuch teekha paneer bhej do jaldi"
+  // "bhai kuch teekha paneer bhej do jaldi"
   const p101 = extractQueryIntent('bhai kuch teekha paneer bhej do jaldi');
   assert.equal(p101.inferredSpice, 'spicy');
   assert.deepEqual(p101.queryTerms, ['paneer']);
 
-  // P1-02: "bina mirchi ka halka khana dikhao" -> stricter 'none' wins over 'mild'
+  // "bina mirchi ka halka khana dikhao" -> stricter 'none' wins over 'mild'
   const p102 = extractQueryIntent('bina mirchi ka halka khana dikhao');
   assert.equal(p102.inferredSpice, 'none');
 
-  // P1-03: "subah ka nashta aur kuch meetha"
+  // "subah ka nashta aur kuch meetha"
   const p103 = extractQueryIntent('subah ka nashta aur kuch meetha');
   assert.equal(p103.inferredMealSlot, 'breakfast');
   assert.equal(p103.inferredCuisine, 'Desserts');
 
-  // P1-04: "murgh biryani ya jhinga curry"
+  // "murgh biryani ya jhinga curry"
   const p104 = extractQueryIntent('murgh biryani ya jhinga curry');
   assert.equal(p104.queryTerms.includes('chicken'), true);
   assert.equal(p104.queryTerms.includes('prawn'), true);
 
-  // P1-05 & P1-06: Hinglish allergen aliases + evaluateDishSafety block
+  // Hinglish allergen aliases + evaluateDishSafety block
   assert.deepEqual(normalizeAllergens(['mungfali', 'malai', 'kaju']), [
     'peanut',
     'dairy',
@@ -862,13 +862,13 @@ test('Phase 1 & Phase 3 matrix: Hinglish precedence, breakfast expansion, allerg
     false,
   );
 
-  // P1-07: Stopword-only query does not crash or emit wildcards
+  // Stopword-only query does not crash or emit wildcards
   const p107 = extractQueryIntent('kuch accha bhej do');
   assert.deepEqual(p107.queryTerms, []);
   assert.equal(p107.inferredCuisine, undefined);
   assert.equal(p107.inferredSpice, undefined);
 
-  // P2-07: sanitizeForSpeech exact output formatting
+  // sanitizeForSpeech exact output formatting
   const p207 = sanitizeForSpeech(
     '**Paneer Tikka** (`D0123`) — ₹340\n- ID: `550e8400-e29b-41d4-a716-446655440000`',
   );
@@ -877,7 +877,7 @@ test('Phase 1 & Phase 3 matrix: Hinglish precedence, breakfast expansion, allerg
   assert.equal(p207.includes('D0123'), false);
   assert.equal(p207.includes('550e8400'), false);
 
-  // P3-01 & P3-02: Weather boundaries + rain priority over hot
+  // Weather boundaries + rain priority over hot
   assert.equal(classifyWeatherCondition({ tempC: 25, rainMm: 0.2 }), 'rainy');
   assert.equal(classifyWeatherCondition({ tempC: 25, weatherCode: 95 }), 'rainy');
   assert.equal(classifyWeatherCondition({ tempC: 32.0, rainMm: 0 }), 'hot');
@@ -885,7 +885,7 @@ test('Phase 1 & Phase 3 matrix: Hinglish precedence, breakfast expansion, allerg
   assert.equal(classifyWeatherCondition({ tempC: 25.0, rainMm: 0 }), 'pleasant');
   assert.equal(classifyWeatherCondition({ tempC: 33.0, rainMm: 1.5 }), 'rainy');
 
-  // P3-06: Exact IST boundaries (UTC + 5:30)
+  // Exact IST boundaries (UTC + 5:30)
   assert.equal(getIstTimeContext(new Date('2026-12-25T00:30:00.000Z')).timeSlot, 'breakfast'); // 06:00 IST
   assert.equal(getIstTimeContext(new Date('2026-12-25T05:29:00.000Z')).timeSlot, 'breakfast'); // 10:59 IST
   assert.equal(getIstTimeContext(new Date('2026-12-25T05:30:00.000Z')).timeSlot, 'lunch'); // 11:00 IST

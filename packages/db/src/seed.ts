@@ -152,7 +152,7 @@ export async function seedDatabase() {
     );
   }
 
-  // Seed demo user for interactive testing and G2 Preference Memory
+  // Demo user for trying the app, with order history for preference memory
   const demoCoords = CITY_DEFAULT_COORDS.Bengaluru;
   const demoToken = 'twg_demo_bengaluru_veg_user_token';
   const demoTokenHash = hashToken(demoToken);
@@ -193,7 +193,7 @@ export async function seedDatabase() {
     },
   });
 
-  // Seed 4 realistic delivered Bengaluru veg/peanut-free orders for G2 Preference Memory
+  // Four delivered Bengaluru veg, peanut-free orders so the demo user has history
   const existingOrders = await prisma.order.count({
     where: { userId: demoUser.id },
   });

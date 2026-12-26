@@ -25,7 +25,7 @@ export function haversineKm(
 }
 
 /**
- * Spec M2 Formula:
+ * ETA formula:
  * ETA_total = max(dish.prep_time_mins) + ceil(Distance_Haversine(user, restaurant) * 3.5 mins/km) + 5 mins buffer
  */
 export function calculateEtaMins(

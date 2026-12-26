@@ -119,7 +119,7 @@ export function OrderHistory({
         )}
       </div>
 
-      {/* Past Orders & G2 Preference Memory */}
+      {/* Past orders (used for preference memory) */}
       <div>
         <div className="flex items-center justify-between px-1 mb-2">
           <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
@@ -127,7 +127,7 @@ export function OrderHistory({
           </span>
           {history && history.total_orders > 0 && (
             <span
-              title="Used by Genie for G2 Preference Memory"
+              title="Genie uses these to remember what you like"
               className="inline-flex items-center gap-1 text-[10px] font-medium text-[#C2410C]"
             >
               <Sparkles className="w-2.5 h-2.5" />

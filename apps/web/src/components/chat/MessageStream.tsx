@@ -231,13 +231,13 @@ export function MessageStream({
         prompt: 'Order something spicy under ₹300 that arrives in 30 mins',
       },
       {
-        tag: 'Guardrail test (M5)',
+        tag: 'Allergy check',
         icon: ShieldAlert,
         accent: 'text-[#DC2626] bg-rose-50 border-rose-200',
         prompt: guardrailPrompt,
       },
       {
-        tag: 'Preference memory (G2)',
+        tag: 'Reorder favourites',
         icon: History,
         accent: 'text-[#16A34A] bg-emerald-50 border-emerald-200',
         prompt: memoryPrompt,
@@ -268,7 +268,7 @@ export function MessageStream({
               <div className="space-y-2">
                 <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-[11px] font-bold text-emerald-800">
                   <ShieldCheck className="w-3.5 h-3.5 text-[#16A34A]" />
-                  MCP Streamable HTTP Connected • Deterministic Guardrails On
+                  Connected • Diet &amp; allergy checks on
                 </div>
                 <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
                   What are you craving in{' '}

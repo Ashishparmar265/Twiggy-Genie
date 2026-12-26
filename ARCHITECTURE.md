@@ -6,9 +6,9 @@ Twiggy separates transactional commerce, MCP protocol enforcement, and conversat
 
 - **`packages/shared`**: Single source of truth for Zod validation schemas, dietary compatibility rules, canonical allergen/city normalization, Haversine ETA & pricing math, prompt-injection sanitization, context suggestion scoring (`context-suggestions.ts`), shared turn-level checkout gates (`chat-gate.ts`), Genie prompt builder (`genie-prompt.ts`), and Hinglish/speech helpers (`voice-format.ts`).
 - **`packages/db`**: PostgreSQL + Prisma schema (`11` models + `_prisma_migrations`, versioned via SQL migrations under `packages/db/prisma/migrations`) and idempotent seed script for `twiggy_genie_v1` (120 restaurants `R001–R120`, 3,000 dishes `D0001–D3000` across 6 Indian cities).
-- **`apps/api`**: Express transactional Commerce REST API (`/api/*`), Streamable HTTP MCP Server (`/mcp`, 16 tools), deterministic M5 guardrail layer, DB-backed Order Lifecycle Simulator, live time/weather suggestion engine (`weather.service.ts` + `suggestions.service.ts`), collaborative group order service (`group-order.service.ts`), and per-user / per-group SSE event streams (`/api/events/stream`, `/api/group-orders/:shareCode/stream`).
-- **`apps/web`**: Next.js App Router **Genie** web assistant (`/`) and public shared Group Order room (`/group/[code]`) using Vercel AI SDK (`ai` + `@ai-sdk/mcp` + `@ai-sdk/react`) with collapsible tool-call trace cards (G1), preference memory (G2), live synchronized cart/order/group panel, inline order progress steppers (G3), hands-free **Voice + Hinglish** loop (`useHandsFreeVoice`, `VoiceConversationBar`, `/api/voice/*`), and **Weather & Time Picks** (`ContextualSuggestionsBar`).
-- **`packages/evals`**: Automated M6 evaluation CLI (`pnpm eval`), live MCP smoke verifier (`pnpm eval:smoke`), REST/MCP/SSE E2E suite (`pnpm eval:e2e`), and web UI protocol verifier (`pnpm eval:web`).
+- **`apps/api`**: Express transactional Commerce REST API (`/api/*`), Streamable HTTP MCP Server (`/mcp`, 16 tools), deterministic guardrail layer, DB-backed Order Lifecycle Simulator, live time/weather suggestion engine (`weather.service.ts` + `suggestions.service.ts`), collaborative group order service (`group-order.service.ts`), and per-user / per-group SSE event streams (`/api/events/stream`, `/api/group-orders/:shareCode/stream`).
+- **`apps/web`**: Next.js App Router **Genie** web assistant (`/`) and public shared Group Order room (`/group/[code]`) using Vercel AI SDK (`ai` + `@ai-sdk/mcp` + `@ai-sdk/react`) with collapsible tool-call trace cards, preference memory, live synchronized cart/order/group panel, inline order progress steppers, hands-free **Voice + Hinglish** loop (`useHandsFreeVoice`, `VoiceConversationBar`, `/api/voice/*`), and **Weather & Time Picks** (`ContextualSuggestionsBar`).
+- **`packages/evals`**: Automated evaluation CLI (`pnpm eval`), live MCP smoke verifier (`pnpm eval:smoke`), REST/MCP/SSE E2E suite (`pnpm eval:e2e`), and web UI protocol verifier (`pnpm eval:web`).
 
 ```mermaid
 flowchart LR
@@ -17,7 +17,7 @@ flowchart LR
     Ext[External MCP Clients: Cursor / Claude Desktop / Inspector] -->|Streamable HTTP + Bearer| MCP["apps/api /mcp"]
     Web -->|"@ai-sdk/mcp HTTP + Bearer"| MCP
     Web -->|GET /api/profile, /api/orders/history| REST["apps/api /api/*"]
-    MCP --> Guard["Commerce Service + M5 Guardrails (@twiggy/shared)"]
+    MCP --> Guard["Commerce Service + Guardrails (@twiggy/shared)"]
     REST --> Guard
     Guard --> DB[(PostgreSQL via Prisma)]
     Sim[Order Lifecycle Simulator] -->|Atomic status transitions| DB
@@ -54,7 +54,7 @@ Prisma models in [schema.prisma](file:///d:/ML%20project/food%20dilevery/package
 
 ---
 
-## 4. Deterministic M5 Guardrails & Security Layers
+## 4. Deterministic Guardrails & Security Layers
 
 Prompt instructions alone are treated as non-deterministic; all safety invariants execute in TypeScript (`packages/shared` + `apps/api`) before any DB mutation:
 
@@ -86,7 +86,7 @@ Prompt instructions alone are treated as non-deterministic; all safety invariant
 ### Domain-Separated Commerce Services (`apps/api/src/services/`)
 - `restaurant.service.ts`: `searchRestaurants` (adjective/cuisine extraction via `extractQueryIntent`, strict all-term dish matching + partial `alternative_suggestions`, consistent `eta_mins`/`min_eta_mins`/`max_eta_mins` + per-dish `eta_mins`) and `getMenu` (`RESTAURANT_NOT_FOUND` on unknown ID, per-dish `eta_mins`).
 - `cart.service.ts`: `viewCart`, `addToCart`, `updateCartItem`, `removeFromCart`, `clearCart` with real-time `cart.updated` SSE pushes.
-- `order.service.ts`: `previewOrder` (with `sanitizeDeliveryInstructions`), `placeOrder` (atomic `OrderConfirmation` claim), `trackOrder`, `cancelOrder`, `listUserOrders`, `getOrderHistorySummary` (diet/allergen/city filtered G2 memory).
+- `order.service.ts`: `previewOrder` (with `sanitizeDeliveryInstructions`), `placeOrder` (atomic `OrderConfirmation` claim), `trackOrder`, `cancelOrder`, `listUserOrders`, `getOrderHistorySummary` (diet/allergen/city filtered preference memory).
 - `weather.service.ts` & `suggestions.service.ts`: `getCityWeather` (Open-Meteo live lookup with 15-minute cache + `pleasant` timeout fallback) and `getContextualSuggestions` (IST time slots, bilingual English/Hinglish headlines, strict user diet/allergen filtering).
 - `group-order.service.ts`: `createGroupOrder`, `joinGroupOrder`, `getGroupOrderView`, `computeGroupBillSplits` (zero-rounding-drift proportional split), `upsertGroupItem`, `updateGroupItemById`, `toggleParticipantReady`, `setGroupLock`, `previewGroupOrder` (with `host_safety_warnings`), and `placeGroupOrder` (pooled atomic `Order` creation + host/group SSE broadcast).
 - `commerce.service.ts`: Barrel re-export preserving stable imports for routes, tests, and MCP tools.

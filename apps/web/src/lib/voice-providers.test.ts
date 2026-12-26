@@ -56,7 +56,7 @@ test('pcm16ToWavBuffer builds a valid RIFF/WAVE header around PCM bytes', () => 
   assert.equal(wav.length, 44 + 160);
 });
 
-test('P2-02 & P2-05: Groq STT uses whisper-large-v3-turbo with culinary prompt and supports audio/mp4', async () => {
+test('Groq STT uses whisper-large-v3-turbo with culinary prompt and supports audio/mp4', async () => {
   const prevGroq = process.env.GROQ_API_KEY;
   const prevOpenai = process.env.OPENAI_API_KEY;
   const prevGem = process.env.GEMINI_API_KEY;
@@ -111,7 +111,7 @@ test('P2-02 & P2-05: Groq STT uses whisper-large-v3-turbo with culinary prompt a
   }
 });
 
-test('P2-03 & P2-06: Groq 429 falls back to OpenAI STT, and all-failing throws cleanly', async () => {
+test('Groq 429 falls back to OpenAI STT, and all-failing throws cleanly', async () => {
   const prevGroq = process.env.GROQ_API_KEY;
   const prevOpenai = process.env.OPENAI_API_KEY;
   const prevGem = process.env.GEMINI_API_KEY;
@@ -180,7 +180,7 @@ test('P2-03 & P2-06: Groq 429 falls back to OpenAI STT, and all-failing throws c
   }
 });
 
-test('P2-10: Groq / failing TTS returns browser_tts fallback cleanly', async () => {
+test('Groq / failing TTS returns browser_tts fallback cleanly', async () => {
   const prevOpenai = process.env.OPENAI_API_KEY;
   const prevGem = process.env.GEMINI_API_KEY;
   const prevGoogle = process.env.GOOGLE_GENERATIVE_AI_API_KEY;

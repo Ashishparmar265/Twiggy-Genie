@@ -155,7 +155,7 @@ export function AuthGate({ apiBase, onAuthenticated }: AuthGateProps) {
             <div className="space-y-2.5 pt-1">
               {[
                 {
-                  title: 'Deterministic M5 Guardrails',
+                  title: 'Safety checks in code',
                   desc: 'Veg, Jain, Egg & Allergen checks enforced in MCP code before cart mutations.',
                 },
                 {

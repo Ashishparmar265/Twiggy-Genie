@@ -57,7 +57,7 @@ async function main() {
   }
   console.log(`  [PASS] HTML + ${new Set(assetMatches).size} Next.js static JS/CSS assets returned 200 OK`);
 
-  // 2. Demo login & preference memory (G2)
+  // 2. Demo login and preference memory
   const loginRes = await fetch(`${API_BASE}/api/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -221,7 +221,7 @@ async function main() {
     ((previewOut.output as { content: Array<{ text: string }> }).content[0].text),
   ) as { confirmation_id: string };
 
-  // Check messageMetadata has toolTraces with durationMs (for G1 Trace Cards)
+  // Check messageMetadata has toolTraces with durationMs (for the trace cards)
   const meta1 = t1.metadataFinish?.messageMetadata as
     | { toolTraces?: Record<string, { durationMs: number; status: string }> }
     | undefined;
@@ -289,7 +289,7 @@ async function main() {
     (placeOut.output as { content: Array<{ text: string }> }).content[0].text,
   ) as { orderId: string };
 
-  console.log(`  [PASS] /api/chat 2-turn checkout placed order ${placedOrder.orderId} with G1 latency traces`);
+  console.log(`  [PASS] /api/chat 2-turn checkout placed order ${placedOrder.orderId} with latency traces`);
 
   // 7. Verify SSE received cart.updated, order.updated (PLACED), and live transition PLACED -> ACCEPTED (~12s)
   await new Promise((r) => setTimeout(r, 12500));
@@ -535,7 +535,7 @@ async function main() {
   assert.equal(ctxCart.empty, true, 'Suggestions prompt should not auto-add to cart');
   console.log('  [PASS] Hinglish + Voice + Weather /api/chat called get_contextual_suggestions with 0 unrequested cart adds');
 
-  console.log('\nALL LIVE WEB UI PROTOCOL, CHAT, SSE, AND SIMULATOR CHECKS PASSED!');
+  console.log('\nAll web checks passed (protocol, chat, SSE, simulator).');
 }
 
 main().catch((err) => {

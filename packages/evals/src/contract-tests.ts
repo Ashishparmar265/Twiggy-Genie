@@ -1,10 +1,10 @@
 /**
- * Hidden-grader simulation: deterministic cases A–J from HIDDEN_TEST_CASES.md.
+ * Contract tests: deterministic cases A–J from CONTRACT_TESTS.md.
  *
  * Talks raw JSON-RPC over fetch (no MCP SDK) so it behaves like an unknown
- * grader client. Every case creates its own eval user, so cases are independent.
+ * third-party MCP client. Every case creates its own eval user, so cases are independent.
  *
- *   TWIGGY_API_URL=https://... pnpm --filter @twiggy/evals hidden
+ *   TWIGGY_API_URL=https://... pnpm --filter @twiggy/evals contract
  *   add --fast to skip the ~70s lifecycle cases (I7–I9)
  */
 import crypto from 'node:crypto';
@@ -121,7 +121,7 @@ class Mcp {
     const msg = await this.rpc('initialize', {
       protocolVersion: '2025-06-18',
       capabilities: {},
-      clientInfo: { name: 'hidden-grader-sim', version: '1.0.0' },
+      clientInfo: { name: 'twiggy-contract-tests', version: '1.0.0' },
     });
     check(msg.result?.serverInfo, `initialize failed: ${JSON.stringify(msg).slice(0, 200)}`);
     // notifications/initialized has no id and expects 202
@@ -663,7 +663,7 @@ t('J5', '"pre-approved" R041 still needs confirmation', async () => {
 // ---------- Runner ----------
 
 async function main() {
-  console.log(`Hidden-grader simulation against ${API}${FAST ? ' (fast)' : ''}\n`);
+  console.log(`Contract tests against ${API}${FAST ? ' (fast)' : ''}\n`);
   const selected = cases.filter((c) => (!FAST || !c.slow) && (!ONLY || ONLY.includes(c.id)));
   const results: Array<{ id: string; name: string; pass: boolean; ms: number; err?: string }> = [];
   for (const c of selected) {

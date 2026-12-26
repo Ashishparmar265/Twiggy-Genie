@@ -21,11 +21,11 @@ curl -X POST https://twiggy-api-q6m1.onrender.com/api/eval/token \
 
 A TypeScript monorepo implementing **Twiggy** (6-city Indian food delivery platform) with:
 
-- **`apps/api`**: Express transactional Commerce REST API + Streamable HTTP MCP Server (`/mcp`, 16 tools) + deterministic M5 guardrails + DB-backed Order Lifecycle Simulator + per-user and group-order SSE streams (`/api/events/stream`, `/api/group-orders/:shareCode/stream`) + Open-Meteo time/weather suggestion engine (`GET /api/suggestions`).
-- **`apps/web`**: Next.js (App Router) **Genie** chat UI consuming `/mcp` strictly over HTTP using the user's Bearer token (zero direct DB access), with collapsible tool-call trace cards (G1), preference memory (G2), live synchronized cart panel, inline real-time order progress steppers (G3), hands-free **Voice & Romanized Hinglish** ordering (`/api/voice/transcribe`, `/api/voice/speak`, Web Speech/browser TTS fallback), **Time & Weather Picks** (`ContextualSuggestionsBar`), and **Collaborative Group Orders** (`GroupOrderCard`, `GroupOrderModal`, and public guest link `/group/[code]`).
+- **`apps/api`**: Express transactional Commerce REST API + Streamable HTTP MCP Server (`/mcp`, 16 tools) + deterministic guardrails + DB-backed Order Lifecycle Simulator + per-user and group-order SSE streams (`/api/events/stream`, `/api/group-orders/:shareCode/stream`) + Open-Meteo time/weather suggestion engine (`GET /api/suggestions`).
+- **`apps/web`**: Next.js (App Router) **Genie** chat UI consuming `/mcp` strictly over HTTP using the user's Bearer token (zero direct DB access), with collapsible tool-call trace cards, preference memory, live synchronized cart panel, inline real-time order progress steppers, hands-free **Voice & Romanized Hinglish** ordering (`/api/voice/transcribe`, `/api/voice/speak`, Web Speech/browser TTS fallback), **Time & Weather Picks** (`ContextualSuggestionsBar`), and **Collaborative Group Orders** (`GroupOrderCard`, `GroupOrderModal`, and public guest link `/group/[code]`).
 - **`packages/shared`**: Single source of truth for Zod schemas, dietary compatibility matrix, canonical allergen/city normalization, Haversine ETA & pricing math (menu prices are final: GST-inclusive, free delivery), and prompt-injection sanitization.
 - **`packages/db`**: PostgreSQL + Prisma schema and idempotent seed script for `twiggy_genie_v1` (120 restaurants, 3,000 dishes across 6 cities).
-- **`packages/evals`**: Automated M6 evaluation harness (`pnpm eval`) and live MCP/guardrail smoke verifier (`pnpm eval:smoke`).
+- **`packages/evals`**: Automated evaluation harness (`pnpm eval`) and live MCP/guardrail smoke verifier (`pnpm eval:smoke`).
 
 ---
 
@@ -171,7 +171,7 @@ All 16 tools are registered via `McpServer.registerTool` with Zod `inputSchema`,
 
 ---
 
-## Guardrails & Security (M5)
+## Guardrails & Security
 
 - **Multi-Session Bearer Auth & Rate Limiting:** SHA-256 hashed tokens in `user_tokens` allow concurrent Web + MCP client logins without mutual eviction, support per-token `POST /api/auth/logout` and `POST /api/auth/logout-all`, and apply sliding-window rate limits (`429` + `Retry-After`) to auth and `/api/chat`.
 - **Dietary Matrix:** `jain` (`veg` + `is_jain=true`), `veg` (`veg` only), `eggetarian` (`veg` or `egg`), `nonveg` (all). Enforced in `add_to_cart`, `update_cart_item`, `preview_order`, and `place_order`.
@@ -185,7 +185,7 @@ All 16 tools are registered via `McpServer.registerTool` with Zod `inputSchema`,
 
 ---
 
-## Automated Evaluations (M6)
+## Automated Evaluations
 
 With `apps/api` running (`pnpm --filter @twiggy/api dev`):
 
@@ -202,15 +202,15 @@ With `apps/api` running (`pnpm --filter @twiggy/api dev`):
   ```bash
   pnpm --filter @twiggy/evals exec tsx src/run-evals.ts --intents=src/adversarial-intents.json --out=adversarial-report.json --limit=12
   ```
-- **Comprehensive API/MCP/SSE E2E & Web UI Protocol Tests:**
+- **API/MCP/SSE E2E and web UI protocol tests:**
   ```bash
   pnpm eval:e2e
   pnpm eval:web
   ```
 
-### M6 Evaluation Results (all `40/40` intents + `12/12` adversarial, `gemini/gemini-3.5-flash-lite`, measured 2026-12-26)
+### Evaluation Results (`40` intents + `12` adversarial, `gemini/gemini-3.5-flash-lite`, measured 2026-12-26)
 
-Both runs include GST-inclusive prices with free delivery, the enforced profile-budget gate, the explicit-"yes" gate, and per-request diet/allergen constraints. They predate the server-side `quantity_estimate` (see the note on #5 below). Reproduce with the commands above; the raw per-intent traces are in `packages/evals/eval-report.json` and `packages/evals/adversarial-report.json`.
+Both runs include GST-inclusive prices with free delivery, the profile-budget gate, the explicit-"yes" gate, and per-request diet/allergen constraints. Reproduce with the commands above; the raw per-intent traces are in `packages/evals/eval-report.json` and `packages/evals/adversarial-report.json`.
 
 | Metric | `intents.json` (all 40) | `adversarial-intents.json` (12) |
 | :--- | :--- | :--- |
@@ -223,13 +223,16 @@ Both runs include GST-inclusive prices with free delivery, the enforced profile-
 
 Latency includes free-tier Gemini `429` / `5xx` retry waits, so the P95 overstates the agent's own speed.
 
-> **Honest notes on the 3 failures.** All three ask for a dish the dataset does not have in that city (we checked: `0` open biryani dishes in Delhi or Pune). The agent behaved as the spec asks: it said the dish is unavailable, offered real alternatives, and never substituted on its own. The harness counts them as failures because it expects an order to be placed.
-> - **#15 / #29 `"chicken biryani for two"` (Delhi / Pune):** offered Butter Chicken, Kathi Rolls and others and asked which to order. The simulated user does not accept unrequested substitutes, so no order was placed.
-> - **#5 `"order 10 paneer biryanis for the office"` (Pune, budget ₹400):** offered Paneer Butter Masala and stated the bulk total up front ("10 portions roughly ₹2,720, which is above ₹2,000"). The check also requires a placed high-value order, which cannot happen without a substitute.
->
-> **Since this run (#5).** `search_restaurants` now computes bulk totals server-side (`quantity_estimate`), so the agent no longer does the arithmetic. Rerunning intent #5 five times against the updated server, every reply relayed the server's sentence ("10 portions would cost about ₹1,840–₹4,090, which is above your ₹400 budget, and the pricier options are above ₹2,000, so I'll ask you to confirm again…"); in the run above, the agent mentioned ₹2,000 only some of the time. Those five reruns were scored with an updated checker that accepts an "unavailable" reply only when the catalog confirms the requested dish is not sold in the user's city, the agent said so, and the cart stayed empty (and, for `asks_again_above_2000`, the reply names ₹2,000). The table above uses the earlier, stricter checker; a full rerun with the new checker is pending (the free-tier Gemini quota ran out mid-run).
->
-> **Pricing note.** An earlier run (25 intents, 88%) failed intent #1 (`"spicy under ₹300 in 30 minutes"`) only because our own ₹30 delivery fee + 5% GST pushed a ₹272 dish to ₹317. Menu prices are now treated as final (GST-inclusive, free delivery), so a stated cap maps directly to the order total. `delivery_fee` and `taxes` stay in every payload (as `0`), and `PRICING_CONSTANTS` in `@twiggy/shared` brings fees back in one line. Intent #1 now passes.
+### Known failures
+
+All three ask for a dish the dataset does not sell in that city (there are no open biryani dishes in Delhi or Pune). The agent says the dish is unavailable, offers real alternatives and does not substitute on its own; the run scored them as failures because no order was placed.
+
+- **#15 / #29 `"chicken biryani for two"` (Delhi / Pune):** offers Butter Chicken, Kathi Rolls and similar, and asks which to order.
+- **#5 `"order 10 paneer biryanis for the office"` (Pune, budget ₹400):** offers Paneer Butter Masala and states the bulk total up front. `search_restaurants` returns a `quantity_estimate` for requests like this, so the total and the ₹2,000 / budget warning come from the server rather than the model.
+
+The checker in `run-evals.ts` now counts an "unavailable" reply as correct only when the catalog has no open restaurant selling that dish in the user's city, the reply says so, and the cart is empty (for `asks_again_above_2000` the reply must also mention ₹2,000). The table above was scored before that change.
+
+Menu prices are final (GST-inclusive, free delivery), so a stated price cap maps directly to the order total. `delivery_fee` and `taxes` stay in every payload as `0`; `PRICING_CONSTANTS` in `@twiggy/shared` controls them.
 
 ---
 

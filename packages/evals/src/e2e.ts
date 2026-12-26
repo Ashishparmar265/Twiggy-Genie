@@ -62,7 +62,7 @@ async function openMcp(token: string) {
 }
 
 async function main() {
-  console.log(`Running comprehensive E2E scenario suite against ${API_BASE}...`);
+  console.log(`Running E2E scenarios against ${API_BASE}...`);
 
   // 1. Auth & Profile lifecycle (signup, duplicate, login, unauthorized, profile patch)
   const unauth = await fetch(`${API_BASE}/api/profile`);
@@ -977,7 +977,7 @@ async function main() {
   await grpSseLoop;
   console.log('  [PASS] Group order REST, friend token, proportional bill split, lock, SSE & MCP checkout');
 
-  console.log('\nALL COMPREHENSIVE LIVE E2E SCENARIOS PASSED!');
+  console.log('\nAll E2E scenarios passed.');
 }
 
 main()
