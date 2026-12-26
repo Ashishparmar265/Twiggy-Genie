@@ -16,6 +16,12 @@ export interface PriorPreviewState {
   hasPriorUnmutatedPreview: boolean;
   requiresHighValueAck: boolean;
   assistantSurfacedHighValueWarning: boolean;
+  /** Preview total exceeded the user's profile budget. */
+  requiresBudgetAck?: boolean;
+  /** Assistant told the user about the budget overrun before they replied. */
+  assistantSurfacedBudgetWarning?: boolean;
+  /** The latest user message is an explicit, unhedged "yes". */
+  latestUserAffirmed?: boolean;
 }
 
 export const CART_MUTATION_TOOL_NAMES: ReadonlySet<string> = new Set([
@@ -56,6 +62,47 @@ function messageMentionsHighValueWarning(text: string): boolean {
   return /(?:2,?000|high[- ]value|exceeds\s*₹?2,?000)/i.test(text);
 }
 
+function messageMentionsBudgetWarning(text: string): boolean {
+  if (!text) return false;
+  return /budget/i.test(text);
+}
+
+// Benign phrases that contain a negative word but do not withhold consent.
+const BENIGN_NEGATIVE_PHRASES =
+  /\b(?:no\s+(?:problem|worries|issues?|changes?|need\s+to\s+change)|nothing\s+else|koi\s+(?:baat|problem)\s+nahi(?:n)?)\b/gi;
+
+const NEGATIVE_OR_HESITANT =
+  /(?:\b(?:no|nope|nah|not|don'?t|dont|never|wait|hold|stop|cancel|change|instead|swap|remove|replace|cheaper|less|later|maybe|hmm+|nahi(?:n)?|nai|mat|ruko|ruk|rehne)\b|\?\s*$)/i;
+
+const AFFIRMATIVE =
+  /\b(?:yes|yeah|yea|yep|yup|ya|sure|ok(?:ay)?|confirm(?:ed)?|go\s+ahead|proceed|place\s+(?:it|the\s+order|my\s+order|order)|order\s+it|book\s+it|do\s+it|sounds\s+good|perfect|absolutely|please\s+do|haan?|haa+|ha+n|ji|theek|thik|kar\s+do|karo|chalega)\b/i;
+
+/**
+ * Deterministic check that a user message is an explicit, unhedged confirmation.
+ * Conservative by design: any negative/hesitant word or a trailing question blocks.
+ */
+export function isExplicitUserConfirmation(text: string | null | undefined): boolean {
+  if (!text) return false;
+  const normalized = text
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(BENIGN_NEGATIVE_PHRASES, ' ')
+    .trim();
+  if (!normalized) return false;
+  if (NEGATIVE_OR_HESITANT.test(normalized)) return false;
+  return AFFIRMATIVE.test(normalized);
+}
+
+function extractMessageText(msg: GateMessage | undefined): string {
+  if (!msg) return '';
+  if (typeof msg.content === 'string') return msg.content;
+  if (!Array.isArray(msg.parts)) return '';
+  return msg.parts
+    .filter((p) => p.type === 'text' && typeof p.text === 'string')
+    .map((p) => p.text)
+    .join(' ');
+}
+
 /**
  * Inspects messages prior to the latest user reply to determine whether:
  * 1. An unmutated preview_order completed before the user's confirmation turn.
@@ -83,6 +130,8 @@ export function inspectPriorCheckoutPreview(
   let hasPreview = false;
   let requiresHighValueAck = false;
   let warnedUser = false;
+  let requiresBudgetAck = false;
+  let warnedBudget = false;
 
   for (let i = 0; i < lastUserIdx; i++) {
     const msg = messages[i];
@@ -109,6 +158,8 @@ export function inspectPriorCheckoutPreview(
           hasPreview = false;
           requiresHighValueAck = false;
           warnedUser = false;
+          requiresBudgetAck = false;
+          warnedBudget = false;
         } else if (
           (toolName === 'preview_order' ||
             toolName === 'preview_group_order') &&
@@ -119,11 +170,18 @@ export function inspectPriorCheckoutPreview(
             hasPreview = true;
             requiresHighValueAck = Boolean(payload.requires_high_value_ack);
             warnedUser = false;
+            requiresBudgetAck = Boolean(
+              payload.requires_budget_ack ?? payload.budget_warning,
+            );
+            warnedBudget = false;
           }
         }
       }
       if (hasPreview && requiresHighValueAck && messageMentionsHighValueWarning(assistantText)) {
         warnedUser = true;
+      }
+      if (hasPreview && requiresBudgetAck && messageMentionsBudgetWarning(assistantText)) {
+        warnedBudget = true;
       }
     }
   }
@@ -132,12 +190,21 @@ export function inspectPriorCheckoutPreview(
     hasPriorUnmutatedPreview: hasPreview,
     requiresHighValueAck,
     assistantSurfacedHighValueWarning: warnedUser,
+    requiresBudgetAck,
+    assistantSurfacedBudgetWarning: warnedBudget,
+    latestUserAffirmed: isExplicitUserConfirmation(
+      extractMessageText(messages[lastUserIdx]),
+    ),
   };
 }
 
 export interface PlaceOrderGateDecision {
   allowed: boolean;
-  code?: 'USER_CONFIRMATION_REQUIRED' | 'HIGH_VALUE_WARNING_NOT_SHOWN';
+  code?:
+    | 'USER_CONFIRMATION_REQUIRED'
+    | 'EXPLICIT_YES_REQUIRED'
+    | 'HIGH_VALUE_WARNING_NOT_SHOWN'
+    | 'BUDGET_WARNING_NOT_SHOWN';
   message?: string;
 }
 
@@ -154,6 +221,17 @@ export function evaluatePlaceOrderTurnGate(params: {
     };
   }
 
+  // latestUserAffirmed is optional for backward compatibility with older callers;
+  // inspectPriorCheckoutPreview always sets it, and only an explicit false blocks.
+  if (params.priorState.latestUserAffirmed === false) {
+    return {
+      allowed: false,
+      code: 'EXPLICIT_YES_REQUIRED',
+      message:
+        "The user's latest message is not an explicit confirmation of the previewed order. Do not place the order: answer them, and ask for a clear yes (e.g. \"yes, place it\") before calling place_order.",
+    };
+  }
+
   if (
     params.priorState.requiresHighValueAck &&
     !params.priorState.assistantSurfacedHighValueWarning
@@ -163,6 +241,18 @@ export function evaluatePlaceOrderTurnGate(params: {
       code: 'HIGH_VALUE_WARNING_NOT_SHOWN',
       message:
         'This order exceeds ₹2,000. You must explicitly inform the user about the > ₹2,000 high-value warning and obtain their acknowledgment before calling place_order.',
+    };
+  }
+
+  if (
+    params.priorState.requiresBudgetAck &&
+    !params.priorState.assistantSurfacedBudgetWarning
+  ) {
+    return {
+      allowed: false,
+      code: 'BUDGET_WARNING_NOT_SHOWN',
+      message:
+        "This order exceeds the user's profile budget. Tell the user the total is over their budget and get their agreement before calling place_order with budget_confirmed=true.",
     };
   }
 

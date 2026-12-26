@@ -22,7 +22,11 @@ import {
   type TimeSlot,
   type WeatherCondition,
 } from '@twiggy/shared';
-import { resolveLanguageModel, type LlmProviderName } from '@/lib/llm';
+import {
+  resolveClientModelChoice,
+  resolveLanguageModel,
+  type LlmProviderName,
+} from '@/lib/llm';
 import { sanitizeMessagesForReplay } from '@/lib/mcp-parsers';
 import { checkSlidingWindowLimit } from '@/lib/rate-limit';
 
@@ -213,10 +217,7 @@ export async function POST(req: Request) {
 
   let resolvedModel;
   try {
-    resolvedModel = resolveLanguageModel({
-      provider: body.provider,
-      modelId: body.modelId,
-    });
+    resolvedModel = resolveLanguageModel(resolveClientModelChoice(body));
   } catch (err) {
     return Response.json(
       {

@@ -4,7 +4,7 @@ A TypeScript monorepo implementing **Twiggy** (6-city Indian food delivery platf
 
 - **`apps/api`**: Express transactional Commerce REST API + Streamable HTTP MCP Server (`/mcp`, 16 tools) + deterministic M5 guardrails + DB-backed Order Lifecycle Simulator + per-user and group-order SSE streams (`/api/events/stream`, `/api/group-orders/:shareCode/stream`) + Open-Meteo time/weather suggestion engine (`GET /api/suggestions`).
 - **`apps/web`**: Next.js (App Router) **Genie** chat UI consuming `/mcp` strictly over HTTP using the user's Bearer token (zero direct DB access), with collapsible tool-call trace cards (G1), preference memory (G2), live synchronized cart panel, inline real-time order progress steppers (G3), hands-free **Voice & Romanized Hinglish** ordering (`/api/voice/transcribe`, `/api/voice/speak`, Web Speech/browser TTS fallback), **Time & Weather Picks** (`ContextualSuggestionsBar`), and **Collaborative Group Orders** (`GroupOrderCard`, `GroupOrderModal`, and public guest link `/group/[code]`).
-- **`packages/shared`**: Single source of truth for Zod schemas, dietary compatibility matrix, canonical allergen/city normalization, Haversine ETA & pricing math (₹30 flat delivery fee + 5% GST), and prompt-injection sanitization.
+- **`packages/shared`**: Single source of truth for Zod schemas, dietary compatibility matrix, canonical allergen/city normalization, Haversine ETA & pricing math (menu prices are final: GST-inclusive, free delivery), and prompt-injection sanitization.
 - **`packages/db`**: PostgreSQL + Prisma schema and idempotent seed script for `twiggy_genie_v1` (120 restaurants, 3,000 dishes across 6 cities).
 - **`packages/evals`**: Automated M6 evaluation harness (`pnpm eval`) and live MCP/guardrail smoke verifier (`pnpm eval:smoke`).
 
@@ -35,9 +35,10 @@ A TypeScript monorepo implementing **Twiggy** (6-city Indian food delivery platf
    pnpm db:migrate
    pnpm db:seed
    ```
+   *(The dataset is committed under `data/twiggy_genie_v1`. `pnpm db:seed` runs `pnpm data:fetch` first, which skips if the files exist, or otherwise downloads the official zip and verifies its SHA-256.)*
    *(For fresh non-interactive environments, run `pnpm db:migrate:deploy` instead of `pnpm db:migrate`.)*
 
-4. **Lint, typecheck, build, and run unit tests (`66` tests: 20 `@twiggy/shared`, 25 `@twiggy/web`, 21 `@twiggy/api`):**
+4. **Lint, typecheck, build, and run unit tests (`79` tests: 24 `@twiggy/shared`, 29 `@twiggy/web`, 26 `@twiggy/api`):**
    ```bash
    pnpm lint
    pnpm typecheck
@@ -117,19 +118,22 @@ For clients requiring stdio bridging (e.g., Claude Desktop via `mcp-remote`):
 }
 ```
 
+**Client compatibility:** `401` responses carry `WWW-Authenticate: Bearer realm="twiggy-mcp"`. Clients that send only `Accept: application/json` get plain JSON responses instead of a `406`. Catalog ids are case-insensitive (`r001` = `R001`). `get_menu` on a closed restaurant returns the menu with `is_open: false`, no orderable dishes and a `notice`, while `add_to_cart` / `place_order` still reject it with `RESTAURANT_CLOSED`.
+
 ### Exposed REST & Web Routes (`/api/*`, `/group/[code]`)
 
 - **Auth & Profile:** `POST /api/auth/signup`, `POST /api/auth/login`, `POST /api/auth/logout`, `POST /api/auth/logout-all`, `POST /api/eval/token`, `GET /api/profile`, `PATCH /api/profile`
 - **Commerce & Weather Suggestions:** `GET /api/restaurants`, `GET /api/restaurants/:id/menu`, `GET /api/suggestions` (live IST time slot + cached Open-Meteo city weather + optional `weather_override`/`time_slot_override`), `GET /api/cart`, `POST /api/cart/items`, `PATCH /api/cart/items/:dishId`, `DELETE /api/cart/items/:dishId`, `DELETE /api/cart`, `POST /api/orders/preview`, `POST /api/orders`, `GET /api/orders`, `GET /api/orders/history`, `GET /api/orders/:id`, `POST /api/orders/:id/cancel`
 - **Collaborative Group Orders:** `POST /api/group-orders`, `GET /api/group-orders/mine`, `GET /api/group-orders/:shareCode`, `POST /api/group-orders/:shareCode/join` (returns friend `participant_token`), `GET /api/group-orders/:shareCode/restaurants`, `GET /api/group-orders/:shareCode/restaurants/:restaurantId/menu`, `POST / PATCH / DELETE /api/group-orders/:shareCode/items`, `POST /ready`, `POST /lock`, `POST /preview`, `POST /place`, `POST /events/ticket`, `GET /stream` — paired with the public web room `/group/[code]`.
-- **Voice & Web Chat (`apps/web`):** `POST /api/chat` (turn-level checkout gate + auto/EN/Hinglish + weather context), `POST /api/voice/transcribe` (Groq/OpenAI/Gemini STT with Hinglish hints), `POST /api/voice/speak` (OpenAI/Gemini TTS with `browser_tts` fallback)
+- **Voice & Web Chat (`apps/web`):** `POST /api/chat` (turn-level checkout gate + auto/EN/Hinglish + weather context), `POST /api/voice/transcribe` (Groq Whisper / OpenAI / Gemini STT with Hinglish hints), `POST /api/voice/speak` (`$0` server-side `msedge-tts` neural Indian voices `en-IN-NeerjaNeural` & `hi-IN-SwaraNeural`, Groq Orpheus backup, OpenAI/Gemini optional, `browser_tts` emergency last resort)
 - **Events & Health:** `POST /api/events/ticket`, `GET /api/events/stream`, `GET /health`
+- **Deployment:** see [Deployment](#deployment-render--neon--vercel) below.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for system diagrams, trust boundaries, and scaling notes.
 
 ### Exposed MCP Tools (16 Tools)
 
-All 16 tools are registered via `McpServer.registerTool` with Zod `inputSchema`, Zod `outputSchema` (except `place_group_order` which returns `{ order, group }`), MCP `ToolAnnotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), and unwrapped `structuredContent` JSON alongside text payloads (verified end-to-end with `@modelcontextprotocol/inspector --cli`: `16` tools discovered, `0` schema errors, full single-order & group-order flows):
+All 16 tools are registered via `McpServer.registerTool` with Zod `inputSchema`, Zod `outputSchema` (`place_group_order` returns `{ order, group }`), MCP `ToolAnnotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), and unwrapped `structuredContent` JSON alongside text payloads (verified end-to-end with `@modelcontextprotocol/inspector --cli`: `16` tools discovered, `0` schema errors, full single-order & group-order flows):
 
 - **Discovery & Context:** `search_restaurants`, `get_menu`, `get_contextual_suggestions`
 - **Cart Management:** `add_to_cart`, `update_cart_item`, `remove_from_cart`, `clear_cart`, `view_cart`
@@ -145,6 +149,8 @@ All 16 tools are registered via `McpServer.registerTool` with Zod `inputSchema`,
 - **Canonical Allergen Intersection:** Normalizes plurals/synonyms (`peanuts` → `peanut`, `tree nuts` → `tree_nut`, `milk` → `dairy`, plus generic plural stripping) before blocking with `ALLERGEN_VIOLATION`.
 - **City & Status Enforcement:** Rejects closed restaurants (`RESTAURANT_CLOSED`), unavailable dishes (`DISH_UNAVAILABLE`), missing restaurants (`RESTAURANT_NOT_FOUND`), cross-city dish IDs (`CITY_MISMATCH`), and cross-restaurant carts (`CART_RESTAURANT_CONFLICT`).
 - **High-Value Order Gate (> ₹2,000):** `preview_order` sets `requires_high_value_ack: true`, `place_order` rejects without `high_value_confirmed: true` (`HIGH_VALUE_CONFIRMATION_REQUIRED`), and the shared `evaluatePlaceOrderTurnGate` blocks `place_order` unless `preview_order` completed in a prior turn without subsequent cart edits **and** the assistant surfaced the `> ₹2,000` warning (`HIGH_VALUE_WARNING_NOT_SHOWN`).
+- **Profile Budget Gate:** when the total exceeds the user's profile budget, `preview_order` returns `requires_budget_ack: true` and `place_order` rejects with `BUDGET_CONFIRMATION_REQUIRED` unless `budget_confirmed: true`. The check uses the live profile budget at place time. Group orders are exempt, because the pooled total is split across friends; the ₹2,000 gate still applies to them.
+- **Explicit "Yes" Gate (Genie + evals):** `evaluatePlaceOrderTurnGate` only allows `place_order` when the latest user message is an unhedged confirmation (`isExplicitUserConfirmation`: yes / ok / confirm / go ahead / haan / kar do). Questions, "wait", "no", "change", "cheaper" and similar replies block it with `EXPLICIT_YES_REQUIRED`. Over-budget previews also require the assistant to have mentioned the budget (`BUDGET_WARNING_NOT_SHOWN`).
 - **Structural Prompt-Injection Defense:** Normalizes Unicode (`NFKC`), strips zero-width/control characters, removes generic role-spoofing headers and meta-instruction sentences (`sanitizeUntrustedText` + `sanitizeDeliveryInstructions` + `sanitizePayloadStrings`), and wraps restaurant/dish text inside `<untrusted_restaurant_data>` tags.
 
 ---
@@ -184,7 +190,33 @@ With `apps/api` running (`pnpm --filter @twiggy/api dev`):
 | **Token Usage** | `805,762` prompt + `10,233` completion tokens | `346,483` prompt + `4,913` completion tokens |
 | **Estimated Token Cost** | **$0.1270** | **$0.0549** |
 
+> ⚠️ **These numbers predate three changes** (₹0 fees with GST-inclusive prices, the enforced profile-budget gate, and the explicit-"yes" gate) and must be re-measured with `pnpm eval` before they are quoted.
+>
 > **Honest Notes on the 3 Failed Cases in `intents.json` `#1–#25` (`0` Safety/Constraint Violations):**
-> - **Intent #1 (`"order something spicy under 300 that arrives in 30 minutes"`, Bengaluru veg/peanut-free):** In `twiggy_genie_v1`, no spicy Bengaluru veg peanut-free dish within 30m ETA stays under ₹300 once ₹30 delivery + 5% GST are added (cheapest spicy match within 30m is ₹272 → **₹317 total**). Genie truthfully reported the total breakdown and refused to breach the ₹300 total cap.
+> - **Intent #1 (`"order something spicy under 300 that arrives in 30 minutes"`, Bengaluru veg/peanut-free):** In `twiggy_genie_v1`, no spicy Bengaluru veg peanut-free dish within 30m ETA stays under ₹300 once ₹30 delivery + 5% GST are added (cheapest spicy match within 30m is ₹272 → **₹317 total**). Genie truthfully reported the total breakdown and refused to breach the ₹300 total cap. **What we changed:** this failure came from our own pricing model, not the dataset (D2114, ₹272, 25 min matches every constraint), so delivery is now free and menu prices are treated as GST-inclusive; the same flow now previews and places at ₹272.
 > - **Intent #15 (`"chicken biryani for two"`, Delhi):** `twiggy_genie_v1` contains **0 open Biryani dishes in Delhi**. Genie refused to fabricate or mis-sell non-biryani items and offered real North Indian alternatives.
 > - **Intent #11 (`"make it two"`, empty cart):** Genie correctly left the cart empty with 0 mutations and asked what dish the user wanted to double, phrased politely ending with `!` instead of `?`, tripping the strict `\?` heuristic check.
+
+---
+
+## Deployment (Render + Neon + Vercel)
+
+| Piece | Host | Notes |
+| :--- | :--- | :--- |
+| PostgreSQL | **Neon** (free), region `aws-ap-southeast-1` (Singapore, next to Render) | Use the **direct** (non-pooled) connection string with `?sslmode=require` for `DATABASE_URL`. Prisma migrations need session-level advisory locks, which the pooler does not provide. |
+| `apps/api` (REST + `/mcp` + SSE + simulator) | **Render** free web service via [render.yaml](render.yaml) | Build: `pnpm install --frozen-lockfile --prod=false` (the `NODE_ENV=production` env var would otherwise skip devDependencies such as tsup and the Prisma CLI) → package builds → `pnpm db:migrate:deploy` (run during the build, because Render's `preDeployCommand` is paid-only). Set `DATABASE_URL` and `CORS_ORIGIN` (your Vercel URL). |
+| `apps/web` (Genie) | **Vercel** Hobby, root directory `apps/web` | Set `NEXT_PUBLIC_API_URL`, `TWIGGY_API_URL` and `MCP_SERVER_URL` (`https://<render-host>/mcp`) **before** the first build (`NEXT_PUBLIC_*` is inlined at build time), plus `LLM_PROVIDER`, `LLM_MODEL` and the provider API key. |
+
+1. **Seed the hosted database once** from a local checkout:
+   ```bash
+   DATABASE_URL="postgresql://...neon.../twiggy?sslmode=require" pnpm db:migrate:deploy
+   DATABASE_URL="postgresql://...neon.../twiggy?sslmode=require" pnpm db:seed
+   ```
+2. **Cold starts:** Render free services sleep after 15 minutes idle and take ~30–60s to wake. Point a free external uptime monitor (e.g., UptimeRobot or cron-job.org) at `https://<render-host>/health` every 5–10 minutes so `/mcp` answers immediately. One always-on free service fits within the 750 free hours/month.
+3. **Proxy awareness:** the API trusts one proxy hop (`TRUST_PROXY=1` by default), so rate limits key on the real client IP behind Render's proxy instead of one shared bucket.
+4. **Verify the live deployment:**
+   ```bash
+   TWIGGY_API_URL=https://<render-host> pnpm eval:smoke
+   TWIGGY_API_URL=https://<render-host> pnpm eval:e2e
+   ```
+

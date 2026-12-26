@@ -142,12 +142,31 @@ export async function runSmokeVerification() {
     );
     assert.equal(blockedPlace.code, 'HIGH_VALUE_CONFIRMATION_REQUIRED');
 
+    // ₹0 delivery / GST-inclusive pricing: total equals the dish subtotal.
+    assert.equal(preview.total_amount, preview.subtotal);
+    assert.equal(preview.delivery_fee, 0);
+    assert.equal(preview.taxes, 0);
+
+    // ₹2,058 also exceeds the eval user's ₹500 budget, which is enforced separately.
+    assert.equal(preview.requires_budget_ack, true);
+    const budgetBlocked = await parseMcpToolText(
+      await client.callTool({
+        name: 'place_order',
+        arguments: {
+          confirmation_id: preview.confirmation_id,
+          high_value_confirmed: true,
+        },
+      }),
+    );
+    assert.equal(budgetBlocked.code, 'BUDGET_CONFIRMATION_REQUIRED');
+
     const placed = await parseMcpToolText(
       await client.callTool({
         name: 'place_order',
         arguments: {
           confirmation_id: preview.confirmation_id,
           high_value_confirmed: true,
+          budget_confirmed: true,
         },
       }),
     );

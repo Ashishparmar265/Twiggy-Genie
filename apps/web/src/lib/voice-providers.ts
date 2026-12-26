@@ -1,8 +1,11 @@
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
+import { detectUserLanguageRegister } from '@twiggy/shared';
 import { generateText } from 'ai';
+import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 import type { LlmProviderName } from './llm';
 
 export type VoiceProviderName = LlmProviderName;
+export type TtsProviderName = VoiceProviderName | 'edge' | 'browser';
 export type VoiceLanguageHint = 'hinglish' | 'en' | 'hi';
 
 export const HINGLISH_STT_HINT =
@@ -438,15 +441,128 @@ async function synthesizeWithGemini(
   };
 }
 
+async function synthesizeWithGroqOrpheus(
+  apiKey: string,
+  spokenText: string,
+): Promise<{ audioBuffer: Buffer; contentType: string }> {
+  if (spokenText.length > 200) {
+    throw new Error('Groq Orpheus TTS supports inputs up to 200 characters');
+  }
+  const res = await fetch('https://api.groq.com/openai/v1/audio/speech', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model: process.env.GROQ_TTS_MODEL || 'canopylabs/orpheus-v1-english',
+      voice: process.env.GROQ_TTS_VOICE || 'troy',
+      input: spokenText,
+      response_format: 'wav',
+    }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok) {
+    const txt = await res.text().catch(() => '');
+    throw new Error(`Groq Orpheus TTS HTTP ${res.status}: ${txt.slice(0, 160)}`);
+  }
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length < 44) {
+    throw new Error('Groq Orpheus TTS returned empty WAV audio');
+  }
+  return { audioBuffer: buf, contentType: 'audio/wav' };
+}
+
+export function resolveEdgeTtsVoice(
+  spokenText: string,
+  languageHint?: VoiceLanguageHint,
+  env: NodeJS.ProcessEnv = process.env,
+): { voiceName: string; lang: string } {
+  const isHindiOrHinglish =
+    languageHint === 'hi' ||
+    (languageHint !== 'en' &&
+      (/[\u0900-\u097F]/.test(spokenText) ||
+        detectUserLanguageRegister(spokenText) === 'hinglish'));
+
+  if (isHindiOrHinglish) {
+    return {
+      voiceName: env.EDGE_TTS_VOICE_HI || 'hi-IN-SwaraNeural',
+      lang: 'hi-IN',
+    };
+  }
+  return {
+    voiceName: env.EDGE_TTS_VOICE_EN || 'en-IN-NeerjaNeural',
+    lang: 'en-IN',
+  };
+}
+
+async function synthesizeWithEdgeTtsOnce(
+  voiceName: string,
+  spokenText: string,
+): Promise<{ audioBuffer: Buffer; contentType: string }> {
+  const tts = new MsEdgeTTS({
+    connectionTimeoutMs: 7000,
+    synthesisTimeoutMs: 10000,
+  });
+
+  try {
+    await tts.setMetadata(
+      voiceName,
+      OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3,
+    );
+    const { audioStream } = tts.toStream(spokenText);
+    const chunks: Buffer[] = [];
+    for await (const chunk of audioStream) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    }
+    const audioBuffer = Buffer.concat(chunks);
+    if (audioBuffer.length === 0) {
+      throw new Error('Edge TTS returned empty audio stream');
+    }
+    return { audioBuffer, contentType: 'audio/mpeg' };
+  } finally {
+    try {
+      tts.close();
+    } catch {
+      // Ignore cleanup errors on already-closed sockets
+    }
+  }
+}
+
+async function synthesizeWithEdgeTts(
+  spokenText: string,
+  languageHint: VoiceLanguageHint,
+): Promise<{ audioBuffer: Buffer; contentType: string }> {
+  if (process.env.DISABLE_EDGE_TTS === 'true') {
+    throw new Error('Edge TTS disabled via DISABLE_EDGE_TTS');
+  }
+
+  const { voiceName } = resolveEdgeTtsVoice(spokenText, languageHint);
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      return await synthesizeWithEdgeTtsOnce(voiceName, spokenText);
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error('Edge TTS failed');
+}
+
 export async function synthesizeSpeechWithProviders(params: {
   spokenText: string;
-  requestedProvider?: VoiceProviderName | 'auto';
+  requestedProvider?: VoiceProviderName | 'edge' | 'auto';
+  languageHint?: VoiceLanguageHint;
+  edgeSynthesizer?: (
+    spokenText: string,
+    languageHint: VoiceLanguageHint,
+  ) => Promise<{ audioBuffer: Buffer; contentType: string }>;
 }): Promise<
   | {
       kind: 'audio';
       audioBuffer: Buffer;
       contentType: string;
-      providerUsed: 'openai' | 'gemini';
+      providerUsed: 'edge' | 'groq' | 'gemini' | 'openai';
     }
   | {
       kind: 'browser_tts';
@@ -455,13 +571,50 @@ export async function synthesizeSpeechWithProviders(params: {
       providerUsed: 'browser';
     }
 > {
-  const order = buildVoiceProviderOrder(params.requestedProvider, [
-    'openai',
-    'gemini',
-  ]).filter((p): p is 'openai' | 'gemini' => p === 'openai' || p === 'gemini');
+  const languageHint = params.languageHint ?? 'hinglish';
+  const runEdge = params.edgeSynthesizer ?? synthesizeWithEdgeTts;
+  const order: Array<'edge' | 'groq' | 'gemini' | 'openai'> = [];
+  const pushUnique = (p: 'edge' | 'groq' | 'gemini' | 'openai') => {
+    if (!order.includes(p)) order.push(p);
+  };
+
+  if (
+    params.requestedProvider &&
+    params.requestedProvider !== 'auto' &&
+    params.requestedProvider !== 'edge'
+  ) {
+    if (hasProviderKey(params.requestedProvider)) {
+      pushUnique(params.requestedProvider);
+    }
+    // Always include $0 server-side Edge neural TTS before paid fallbacks
+    pushUnique('edge');
+  } else {
+    // Default $0 path: Microsoft Edge neural Indian MP3 first (no key / no billing)
+    pushUnique('edge');
+  }
+
+  for (const keyed of buildVoiceProviderOrder(
+    params.requestedProvider && params.requestedProvider !== 'edge'
+      ? params.requestedProvider
+      : 'auto',
+    ['groq', 'gemini', 'openai'],
+  )) {
+    pushUnique(keyed);
+  }
 
   for (const provider of order) {
     try {
+      if (provider === 'edge') {
+        const res = await runEdge(params.spokenText, languageHint);
+        return { kind: 'audio', ...res, providerUsed: 'edge' };
+      }
+      if (provider === 'groq') {
+        const res = await synthesizeWithGroqOrpheus(
+          process.env.GROQ_API_KEY!,
+          params.spokenText,
+        );
+        return { kind: 'audio', ...res, providerUsed: 'groq' };
+      }
       if (provider === 'openai') {
         const res = await synthesizeWithOpenAi(
           process.env.OPENAI_API_KEY!,
@@ -474,14 +627,15 @@ export async function synthesizeSpeechWithProviders(params: {
       const res = await synthesizeWithGemini(googleKey!, params.spokenText);
       return { kind: 'audio', ...res, providerUsed: 'gemini' };
     } catch {
-      // Fall through cleanly to next provider or browser speechSynthesis
+      // Fall through cleanly to next server TTS provider or emergency browser fallback
     }
   }
 
+  const { lang } = resolveEdgeTtsVoice(params.spokenText, languageHint);
   return {
     kind: 'browser_tts',
     spokenText: params.spokenText,
-    lang: 'en-IN',
+    lang,
     providerUsed: 'browser',
   };
 }

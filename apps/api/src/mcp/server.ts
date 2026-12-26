@@ -327,7 +327,7 @@ export function createTwiggyMcpServer(
     {
       title: 'Place Confirmed Order',
       description:
-        'Confirm and place an order using a valid confirmation_id from preview_order. Requires high_value_confirmed=true when total > ₹2,000.',
+        "Place an order using a valid, unexpired confirmation_id from preview_order, only after the user explicitly said yes to that preview. Requires high_value_confirmed=true when total > ₹2,000 and budget_confirmed=true when total exceeds the user's profile budget, each only after the user agreed.",
       inputSchema: PlaceOrderInputSchema,
       outputSchema: OrderOutputSchema,
       annotations: {
@@ -519,6 +519,10 @@ export function createTwiggyMcpServer(
       description:
         'Confirm and place a group order using a valid confirmation_id from preview_group_order. Requires high_value_confirmed=true when total > ₹2,000.',
       inputSchema: PlaceGroupOrderInputSchema,
+      outputSchema: z.object({
+        order: OrderOutputSchema,
+        group: GroupOrderSummaryOutputSchema,
+      }),
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
@@ -547,33 +551,72 @@ export function createTwiggyMcpServer(
   return server;
 }
 
+const REQUIRED_POST_ACCEPT = ['application/json', 'text/event-stream'];
+
+/**
+ * The Streamable HTTP transport rejects POSTs whose Accept header lacks either
+ * application/json or text/event-stream (406). Some test harnesses and HTTP clients
+ * send only one, so we fill in the missing media types. The SDK rebuilds the web
+ * Request from req.rawHeaders, so both views must be patched.
+ *
+ * Returns true when the client did not accept SSE, so callers can answer with JSON.
+ */
+export function normalizeMcpAcceptHeader(
+  req: Pick<Request, 'headers' | 'rawHeaders'>,
+  required: readonly string[] = REQUIRED_POST_ACCEPT,
+): boolean {
+  const current = String(req.headers.accept ?? '').trim();
+  const lower = current.toLowerCase();
+  const acceptsAll = lower.includes('*/*');
+  const clientAcceptsSse = lower.includes('text/event-stream') || acceptsAll;
+  const missing = required.filter((type) => !lower.includes(type));
+  if (missing.length === 0) return !clientAcceptsSse;
+
+  const next = [current, ...missing].filter(Boolean).join(', ');
+  req.headers.accept = next;
+  const raw = req.rawHeaders;
+  for (let i = raw.length - 2; i >= 0; i -= 2) {
+    if (raw[i].toLowerCase() === 'accept') raw.splice(i, 2);
+  }
+  raw.push('Accept', next);
+  return !clientAcceptsSse;
+}
+
+function sendMcpUnauthorized(res: Response, message: string, invalidToken: boolean) {
+  res.setHeader(
+    'WWW-Authenticate',
+    invalidToken
+      ? 'Bearer realm="twiggy-mcp", error="invalid_token", error_description="Invalid, revoked, or expired token"'
+      : 'Bearer realm="twiggy-mcp"',
+  );
+  res.status(401).json({
+    jsonrpc: '2.0',
+    error: { code: -32001, message },
+    id: null,
+  });
+}
+
 async function authenticateMcpRequest(
   req: Request,
   res: Response,
 ): Promise<{ user: AuthenticatedUser; token: string } | null> {
   const token = extractBearerToken(req.headers.authorization);
   if (!token) {
-    res.status(401).json({
-      jsonrpc: '2.0',
-      error: {
-        code: -32001,
-        message: 'Unauthorized: Missing Authorization: Bearer <token> header.',
-      },
-      id: null,
-    });
+    sendMcpUnauthorized(
+      res,
+      'Unauthorized: Missing Authorization: Bearer <token> header.',
+      false,
+    );
     return null;
   }
 
   const user = await resolveUserByToken(token);
   if (!user) {
-    res.status(401).json({
-      jsonrpc: '2.0',
-      error: {
-        code: -32001,
-        message: 'Unauthorized: Invalid, revoked, or expired Bearer token.',
-      },
-      id: null,
-    });
+    sendMcpUnauthorized(
+      res,
+      'Unauthorized: Invalid, revoked, or expired Bearer token.',
+      true,
+    );
     return null;
   }
 
@@ -584,6 +627,7 @@ export async function handleMcpPost(req: Request, res: Response): Promise<void> 
   const auth = await authenticateMcpRequest(req, res);
   if (!auth) return;
 
+  const jsonOnlyClient = normalizeMcpAcceptHeader(req);
   const sessionId = req.headers['mcp-session-id'] as string | undefined;
 
   if (sessionId) {
@@ -618,6 +662,7 @@ export async function handleMcpPost(req: Request, res: Response): Promise<void> 
   if (isInitializeRequest(req.body)) {
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: () => crypto.randomUUID(),
+      enableJsonResponse: jsonOnlyClient,
       onsessioninitialized: (newSessionId) => {
         sessions.set(newSessionId, {
           userId: auth.user.id,
@@ -647,6 +692,7 @@ export async function handleMcpPost(req: Request, res: Response): Promise<void> 
 
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
+    enableJsonResponse: jsonOnlyClient,
   });
   const server = createTwiggyMcpServer(async () => {
     const fresh = await resolveUserByToken(auth.token);
@@ -678,6 +724,7 @@ export async function handleMcpGet(req: Request, res: Response): Promise<void> {
     return;
   }
   existing.lastActivityAt = Date.now();
+  normalizeMcpAcceptHeader(req, ['text/event-stream']);
   await existing.transport.handleRequest(req, res);
 }
 

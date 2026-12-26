@@ -16,6 +16,15 @@ import { profileRouter } from './routes/profile.routes';
 export function createApp(): Express {
   const app = express();
 
+  // Behind Render/Vercel-style reverse proxies, req.ip must come from X-Forwarded-For,
+  // otherwise every client shares the proxy's IP and one rate-limit bucket.
+  // TRUST_PROXY accepts a hop count (default 1) or "false" to disable.
+  const trustProxy = process.env.TRUST_PROXY ?? '1';
+  app.set(
+    'trust proxy',
+    trustProxy === 'false' ? false : /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy,
+  );
+
   const corsOrigins = process.env.CORS_ORIGIN
     ? process.env.CORS_ORIGIN.split(',').map((s) => s.trim())
     : true;

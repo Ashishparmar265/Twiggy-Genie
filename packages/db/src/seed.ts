@@ -61,6 +61,12 @@ export async function seedDatabase() {
   const restaurantsPath = path.join(dataDir, 'restaurants.json');
   const dishesPath = path.join(dataDir, 'dishes.json');
 
+  if (!fs.existsSync(restaurantsPath) || !fs.existsSync(dishesPath)) {
+    throw new Error(
+      `Dataset not found at ${dataDir}. Run \`pnpm data:fetch\` from the repo root first.`,
+    );
+  }
+
   const rawRestaurants = JSON.parse(
     fs.readFileSync(restaurantsPath, 'utf-8'),
   ) as RawRestaurant[];

@@ -122,7 +122,14 @@ export const PreviewOrderInputSchema = z.object({
 
 export const PlaceOrderInputSchema = z.object({
   confirmation_id: z.string().uuid(),
-  high_value_confirmed: z.boolean().optional(),
+  high_value_confirmed: z
+    .boolean()
+    .optional()
+    .describe('Must be true when preview_order returned requires_high_value_ack (total > ₹2,000) and the user re-confirmed'),
+  budget_confirmed: z
+    .boolean()
+    .optional()
+    .describe("Must be true when preview_order returned requires_budget_ack (total above the user's profile budget) and the user agreed to exceed it"),
 });
 
 export const TrackOrderInputSchema = z.object({
@@ -224,6 +231,7 @@ export const GetMenuOutputSchema = z.object({
       }),
     )
     .optional(),
+  notice: z.string().nullable().optional(),
 });
 
 export const CartSummaryOutputSchema = z.object({
@@ -290,6 +298,7 @@ export const PreviewOrderOutputSchema = z.object({
   exceeds_budget: z.boolean(),
   budget_warning: z.boolean(),
   budget_warning_message: z.string().nullable(),
+  requires_budget_ack: z.boolean(),
   user_budget: z.number(),
 });
 

@@ -153,11 +153,11 @@ export function OrderPreviewCard({
           </div>
           <div className="flex justify-between">
             <span>Delivery Fee</span>
-            <span>₹{preview.delivery_fee}</span>
+            <span>{preview.delivery_fee > 0 ? `₹${preview.delivery_fee}` : 'Free'}</span>
           </div>
           <div className="flex justify-between">
-            <span>Taxes (5% GST)</span>
-            <span>₹{preview.taxes}</span>
+            <span>GST</span>
+            <span>{preview.taxes > 0 ? `₹${preview.taxes}` : 'Included'}</span>
           </div>
           <div className="flex justify-between text-sm font-extrabold text-slate-900 pt-1.5 border-t border-slate-200">
             <span>Total Payable</span>
@@ -192,11 +192,12 @@ export function OrderPreviewCard({
         )}
 
         {/* Budget Warning Banner */}
-        {preview.budget_warning && !preview.requires_high_value_ack && (
+        {preview.budget_warning && (
           <div className="flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-sky-900">
             <AlertTriangle className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
             <div className="text-[11px]">
-              Exceeds your soft meal budget of ₹{preview.user_budget}.
+              Total ₹{preview.total_amount} exceeds your meal budget of ₹
+              {preview.user_budget}. Confirming means you agree to go over budget.
             </div>
           </div>
         )}
@@ -234,7 +235,9 @@ export function OrderPreviewCard({
                   ? 'Confirming...'
                   : preview.requires_high_value_ack
                     ? `Yes, Place High-Value Order (₹${preview.total_amount})`
-                    : `Yes, Place Order (₹${preview.total_amount})`}
+                    : preview.requires_budget_ack
+                      ? `Yes, Go Over Budget (₹${preview.total_amount})`
+                      : `Yes, Place Order (₹${preview.total_amount})`}
               </button>
             )
           ) : (

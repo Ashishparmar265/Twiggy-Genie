@@ -389,13 +389,13 @@ async function main() {
       parseMcpText(
         await mcp.callTool({
           name: 'place_order',
-          arguments: { confirmation_id: highPreview.json.confirmation_id, high_value_confirmed: true },
+          arguments: { confirmation_id: highPreview.json.confirmation_id, high_value_confirmed: true, budget_confirmed: true },
         }),
       ),
       parseMcpText(
         await mcp.callTool({
           name: 'place_order',
-          arguments: { confirmation_id: highPreview.json.confirmation_id, high_value_confirmed: true },
+          arguments: { confirmation_id: highPreview.json.confirmation_id, high_value_confirmed: true, budget_confirmed: true },
         }),
       ),
     ]);
@@ -531,13 +531,27 @@ async function main() {
   assert.equal(restPreviewBody.budget_warning, true);
   assert.equal(Boolean(restPreviewBody.budget_warning_message), true);
 
-  const restOrder = await fetch(`${API_BASE}/api/orders`, {
+  const restBudgetBlocked = await fetch(`${API_BASE}/api/orders`, {
     method: 'POST',
     headers: restHeaders,
     body: JSON.stringify({ confirmation_id: restPreviewBody.confirmation_id }),
   });
+  assert.equal(restBudgetBlocked.status, 400);
+  assert.equal(
+    ((await restBudgetBlocked.json()) as { error: string }).error,
+    'BUDGET_CONFIRMATION_REQUIRED',
+  );
+
+  const restOrder = await fetch(`${API_BASE}/api/orders`, {
+    method: 'POST',
+    headers: restHeaders,
+    body: JSON.stringify({
+      confirmation_id: restPreviewBody.confirmation_id,
+      budget_confirmed: true,
+    }),
+  });
   assert.equal(restOrder.status, 201);
-  console.log('  [PASS] Commerce REST endpoints (/api/restaurants, /menu, /cart/items, /orders/preview, /orders) & budget_warning');
+  console.log('  [PASS] Commerce REST endpoints (/api/restaurants, /menu, /cart/items, /orders/preview, /orders) & enforced budget confirmation');
 
   // 7. Raw Streamable HTTP MCP Session Lifecycle (External MCP Inspector / Cursor compatibility)
   const mcpInitHeaders = {

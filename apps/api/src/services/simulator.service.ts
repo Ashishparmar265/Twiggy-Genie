@@ -54,7 +54,9 @@ export function computeNextSimulatorTransition(
   };
 }
 
-export async function advanceDueOrders(now = new Date()): Promise<number> {
+export async function advanceDueOrdersWithStats(
+  now = new Date(),
+): Promise<{ transitioned: number; activeRemaining: number }> {
   const activeOrders = await prisma.order.findMany({
     where: {
       status: { in: ACTIVE_STATUSES },
@@ -68,6 +70,7 @@ export async function advanceDueOrders(now = new Date()): Promise<number> {
   });
 
   let transitioned = 0;
+  let completedCount = 0;
 
   for (const order of activeOrders) {
     const transition = computeNextSimulatorTransition(
@@ -92,6 +95,9 @@ export async function advanceDueOrders(now = new Date()): Promise<number> {
 
     if (updated.count === 1) {
       transitioned += 1;
+      if (transition.nextStatus === 'DELIVERED') {
+        completedCount += 1;
+      }
       const fullOrder = await prisma.order.findUnique({
         where: { id: order.id },
         include: {
@@ -137,16 +143,60 @@ export async function advanceDueOrders(now = new Date()): Promise<number> {
     }
   }
 
+  return {
+    transitioned,
+    activeRemaining: Math.max(0, activeOrders.length - completedCount),
+  };
+}
+
+export async function advanceDueOrders(now = new Date()): Promise<number> {
+  const { transitioned } = await advanceDueOrdersWithStats(now);
   return transitioned;
 }
 
-export function startOrderSimulator(pollIntervalMs = 2000): () => void {
+export interface OrderSimulatorController {
+  wake: () => void;
+  isPolling: () => boolean;
+  stop: () => void;
+  runTick: () => Promise<void>;
+}
+
+export function createOrderSimulatorController(
+  tickFn: () => Promise<{ transitioned: number; activeRemaining: number }>,
+  pollIntervalMs = 2000,
+): OrderSimulatorController {
+  let active = true;
+  let timer: ReturnType<typeof setInterval> | null = null;
   let running = false;
-  const timer = setInterval(async () => {
-    if (running) return;
+  let wakeSeq = 0;
+
+  const stopTimer = () => {
+    if (timer) {
+      clearInterval(timer);
+      timer = null;
+    }
+  };
+
+  const ensureTimer = () => {
+    if (!active || timer) return;
+    timer = setInterval(() => {
+      void runTick();
+    }, pollIntervalMs);
+    timer.unref?.();
+  };
+
+  const runTick = async () => {
+    if (!active || running) return;
     running = true;
+    const seqAtStart = wakeSeq;
     try {
-      await advanceDueOrders();
+      const { activeRemaining } = await tickFn();
+      if (!active) return;
+      if (activeRemaining === 0 && wakeSeq === seqAtStart) {
+        stopTimer();
+      } else if (activeRemaining > 0) {
+        ensureTimer();
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       if (msg.includes("Can't reach database server")) {
@@ -157,9 +207,49 @@ export function startOrderSimulator(pollIntervalMs = 2000): () => void {
     } finally {
       running = false;
     }
-  }, pollIntervalMs);
+  };
 
-  timer.unref?.();
+  return {
+    wake() {
+      if (!active) return;
+      wakeSeq += 1;
+      ensureTimer();
+    },
+    isPolling() {
+      return timer !== null;
+    },
+    stop() {
+      active = false;
+      running = false;
+      stopTimer();
+    },
+    runTick,
+  };
+}
 
-  return () => clearInterval(timer);
+let activeController: OrderSimulatorController | null = null;
+
+export function wakeOrderSimulator(): void {
+  activeController?.wake();
+}
+
+export function isOrderSimulatorPolling(): boolean {
+  return activeController?.isPolling() ?? false;
+}
+
+export function startOrderSimulator(pollIntervalMs = 2000): () => void {
+  activeController?.stop();
+  const controller = createOrderSimulatorController(
+    () => advanceDueOrdersWithStats(),
+    pollIntervalMs,
+  );
+  activeController = controller;
+  void controller.runTick();
+
+  return () => {
+    controller.stop();
+    if (activeController === controller) {
+      activeController = null;
+    }
+  };
 }

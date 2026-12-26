@@ -413,3 +413,10 @@ export function detectUserLanguageRegister(text: string): 'hinglish' | 'en' {
   }
   return 'en';
 }
+
+/**
+ * Canonicalizes catalog ids ("r001", " D0001 ") to the dataset's upper-case form.
+ */
+export function normalizeCatalogId(id: string): string {
+  return id.trim().toUpperCase();
+}

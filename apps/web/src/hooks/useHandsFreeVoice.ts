@@ -782,6 +782,13 @@ export function useHandsFreeVoice({
           return;
         }
 
+        const languageHint =
+          languageModeRef.current === 'hinglish'
+            ? 'hi'
+            : languageModeRef.current === 'en'
+              ? 'en'
+              : 'hinglish';
+
         const res = await fetch('/api/voice/speak', {
           method: 'POST',
           headers: {
@@ -790,7 +797,8 @@ export function useHandsFreeVoice({
           },
           body: JSON.stringify({
             text: cleanSpoken,
-            provider: providerRef.current,
+            provider: 'auto',
+            languageHint,
           }),
         });
 

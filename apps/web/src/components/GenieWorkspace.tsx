@@ -425,9 +425,20 @@ export function GenieWorkspace({
       const groupTarget = preview.share_code
         ? ` for group order ${preview.share_code}`
         : '';
-      const confirmPrompt = preview.requires_high_value_ack
-        ? `Yes, I acknowledge the high-value total exceeds ₹2,000. Please confirm and place the order${groupTarget} with confirmation_id ${preview.confirmation_id} and high_value_confirmed=true.`
-        : `Yes, confirm and place the order${groupTarget} with confirmation_id ${preview.confirmation_id}.`;
+      const acks: string[] = [];
+      const flags: string[] = [];
+      if (preview.requires_high_value_ack) {
+        acks.push('the high-value total exceeds ₹2,000');
+        flags.push('high_value_confirmed=true');
+      }
+      if (preview.requires_budget_ack) {
+        acks.push(`the total exceeds my ₹${preview.user_budget} budget`);
+        flags.push('budget_confirmed=true');
+      }
+      const confirmPrompt =
+        acks.length > 0
+          ? `Yes, I acknowledge ${acks.join(' and ')}. Please confirm and place the order${groupTarget} with confirmation_id ${preview.confirmation_id} and ${flags.join(' and ')}.`
+          : `Yes, confirm and place the order${groupTarget} with confirmation_id ${preview.confirmation_id}.`;
       void handleSendPrompt(confirmPrompt);
     },
     [handleSendPrompt],

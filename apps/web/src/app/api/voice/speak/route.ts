@@ -4,10 +4,14 @@ import dotenv from 'dotenv';
 import { sanitizeForSpeech } from '@twiggy/shared';
 import type { LlmProviderName } from '@/lib/llm';
 import { checkSlidingWindowLimit } from '@/lib/rate-limit';
-import { synthesizeSpeechWithProviders } from '@/lib/voice-providers';
+import {
+  synthesizeSpeechWithProviders,
+  type VoiceLanguageHint,
+} from '@/lib/voice-providers';
 
 dotenv.config({ path: path.resolve(process.cwd(), '../../.env') });
 
+export const runtime = 'nodejs';
 export const maxDuration = 30;
 const MAX_SPEAK_TEXT_CHARS = 4000;
 const MAX_SPEAK_PAYLOAD_CHARS = 20_000;
@@ -70,7 +74,8 @@ export async function POST(req: Request) {
 
   const body = (await req.json()) as {
     text?: string;
-    provider?: LlmProviderName | 'auto';
+    provider?: LlmProviderName | 'edge' | 'auto';
+    languageHint?: VoiceLanguageHint;
   };
 
   if (typeof body.text !== 'string' || !body.text.trim()) {
@@ -104,6 +109,7 @@ export async function POST(req: Request) {
   }
 
   const requestedProvider =
+    body.provider === 'edge' ||
     body.provider === 'gemini' ||
     body.provider === 'openai' ||
     body.provider === 'groq' ||
@@ -111,9 +117,15 @@ export async function POST(req: Request) {
       ? body.provider
       : 'auto';
 
+  const languageHint: VoiceLanguageHint =
+    body.languageHint === 'en' || body.languageHint === 'hi'
+      ? body.languageHint
+      : 'hinglish';
+
   const result = await synthesizeSpeechWithProviders({
     spokenText,
     requestedProvider,
+    languageHint,
   });
 
   if (result.kind === 'audio') {

@@ -19,6 +19,7 @@ import {
   formatOrderResponse,
   type CartSnapshotItem,
 } from './order.service';
+import { wakeOrderSimulator } from './simulator.service';
 
 const GROUP_TTL_MS = 4 * 60 * 60 * 1000;
 
@@ -1183,9 +1184,12 @@ export async function previewGroupOrder(
     high_value_message: pricing.requiresHighValueAck
       ? `Group order total ₹${pricing.totalAmount} exceeds ₹${PRICING_CONSTANTS.HIGH_VALUE_THRESHOLD}. Obtain explicit confirmation before calling place_group_order with high_value_confirmed=true.`
       : null,
+    // Pooled group totals are split across friends, so the host's personal
+    // meal budget is not enforced here (the ₹2,000 gate still applies).
     exceeds_budget: false,
     budget_warning: false,
     budget_warning_message: null,
+    requires_budget_ack: false,
     user_budget: hostUser.budget,
     host_safety_warnings: hostSafetyWarnings,
     host_safety_warning_message:
@@ -1423,6 +1427,7 @@ export async function placeGroupOrder(
   emitUserEvent(hostUser.id, 'order.updated', orderPayload);
   emitGroupEvent(group.id, 'group.updated', updatedGroup);
   emitGroupEvent(group.id, 'order.updated', orderPayload);
+  wakeOrderSimulator();
 
   return {
     order: orderPayload,

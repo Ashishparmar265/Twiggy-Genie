@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: twiggy-api
+    runtime: node
+    plan: free
+    region: singapore
+    healthCheckPath: /health
+    # --prod=false: NODE_ENV=production would otherwise make pnpm skip devDependencies
+    # (tsup, prisma CLI, typescript) and the build would fail.
+    # Migrations run in the build step because Render's preDeployCommand is paid-plan only.
+    buildCommand: >-
+      corepack enable &&
+      pnpm install --frozen-lockfile --prod=false &&
+      pnpm --filter @twiggy/shared build &&
+      pnpm --filter @twiggy/db db:generate &&
+      pnpm --filter @twiggy/db build &&
+      pnpm --filter @twiggy/api build &&
+      pnpm db:migrate:deploy
+    startCommand: pnpm --filter @twiggy/api start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false

@@ -191,12 +191,14 @@ export function LiveCartPanel({
           <div className="flex justify-between">
             <span>Delivery Fee</span>
             <span className="text-slate-700 font-medium">
-              ₹{cart.delivery_fee}
+              {cart.delivery_fee > 0 ? `₹${cart.delivery_fee}` : 'Free'}
             </span>
           </div>
           <div className="flex justify-between">
-            <span>Taxes (5% GST)</span>
-            <span className="text-slate-700 font-medium">₹{cart.taxes}</span>
+            <span>GST</span>
+            <span className="text-slate-700 font-medium">
+              {cart.taxes > 0 ? `₹${cart.taxes}` : 'Included'}
+            </span>
           </div>
           <div className="flex justify-between text-sm font-extrabold text-slate-900 pt-2 border-t border-slate-200">
             <span>Total</span>

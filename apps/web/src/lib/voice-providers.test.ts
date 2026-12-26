@@ -5,6 +5,7 @@ import {
   filterWhisperHallucinations,
   normalizeAudioMimeType,
   pcm16ToWavBuffer,
+  resolveEdgeTtsVoice,
   synthesizeSpeechWithProviders,
   transcribeAudioWithProviders,
 } from './voice-providers';
@@ -192,6 +193,9 @@ test('P2-10: Groq / failing TTS returns browser_tts fallback cleanly', async () 
     const res = await synthesizeSpeechWithProviders({
       spokenText: 'Order confirmed for 340 rupees',
       requestedProvider: 'groq',
+      edgeSynthesizer: async () => {
+        throw new Error('offline');
+      },
     });
     assert.equal(res.kind, 'browser_tts');
     if (res.kind === 'browser_tts') {
@@ -258,6 +262,9 @@ test('VOX-03 & VOX-05: Hallucination filter traps, odd-length PCM alignment, and
     const fallbackRes = await synthesizeSpeechWithProviders({
       spokenText: 'Order preview ready for 250 rupees',
       requestedProvider: 'gemini',
+      edgeSynthesizer: async () => {
+        throw new Error('offline');
+      },
     });
     assert.equal(fallbackRes.kind, 'browser_tts');
     if (fallbackRes.kind === 'browser_tts') {
@@ -269,5 +276,95 @@ test('VOX-03 & VOX-05: Hallucination filter traps, odd-length PCM alignment, and
     if (prevGem !== undefined) process.env.GEMINI_API_KEY = prevGem;
     else delete process.env.GEMINI_API_KEY;
     if (prevGoogle !== undefined) process.env.GOOGLE_GENERATIVE_AI_API_KEY = prevGoogle;
+  }
+});
+
+test('VOX-06: resolveEdgeTtsVoice picks Indian English vs Hindi/Hinglish neural voices cleanly', () => {
+  const en = resolveEdgeTtsVoice('Your Mysore Masala Dosa costs 260 rupees', 'en');
+  assert.equal(en.voiceName, 'en-IN-NeerjaNeural');
+  assert.equal(en.lang, 'en-IN');
+
+  const hinglish = resolveEdgeTtsVoice(
+    'Aapka Masala Dosa add kar diya hai bhai, confirm karein?',
+    'hinglish',
+  );
+  assert.equal(hinglish.voiceName, 'hi-IN-SwaraNeural');
+  assert.equal(hinglish.lang, 'hi-IN');
+});
+
+test('VOX-07: auto TTS prioritizes $0 Edge server audio ahead of paid OpenAI keys and supports Groq Orpheus', async () => {
+  const prevOpenai = process.env.OPENAI_API_KEY;
+  const prevGroq = process.env.GROQ_API_KEY;
+  process.env.OPENAI_API_KEY = 'sk-mock-should-not-charge';
+  delete process.env.GROQ_API_KEY;
+
+  let fetchCalled = false;
+  const noPaidFetch = mock.method(globalThis, 'fetch', async () => {
+    fetchCalled = true;
+    return new Response('should not reach openai', { status: 500 });
+  });
+
+  try {
+    const autoRes = await synthesizeSpeechWithProviders({
+      spokenText: 'Your order is confirmed.',
+      requestedProvider: 'auto',
+      languageHint: 'en',
+      edgeSynthesizer: async () => ({
+        audioBuffer: Buffer.from('ID3mockmp3bytes'),
+        contentType: 'audio/mpeg',
+      }),
+    });
+    assert.equal(autoRes.kind, 'audio');
+    if (autoRes.kind === 'audio') {
+      assert.equal(autoRes.providerUsed, 'edge');
+      assert.equal(autoRes.contentType, 'audio/mpeg');
+    }
+    assert.equal(fetchCalled, false);
+
+    // Explicit groq TTS calls Groq Orpheus audio/speech
+    noPaidFetch.mock.restore();
+    process.env.GROQ_API_KEY = 'gsk-mock';
+    const wavHeader = Buffer.alloc(64, 1);
+    wavHeader.write('RIFF', 0);
+    let capturedOrpheusModel = '';
+    const groqTtsMock = mock.method(
+      globalThis,
+      'fetch',
+      async (_input: string | URL | Request, init?: RequestInit) => {
+        const parsedBody = JSON.parse(String(init?.body ?? '{}')) as {
+          model?: string;
+        };
+        capturedOrpheusModel = parsedBody.model ?? '';
+        return new Response(wavHeader, {
+          status: 200,
+          headers: { 'Content-Type': 'audio/wav' },
+        });
+      },
+    );
+    try {
+      const groqRes = await synthesizeSpeechWithProviders({
+        spokenText: 'Order confirmed!',
+        requestedProvider: 'groq',
+        languageHint: 'en',
+        edgeSynthesizer: async () => ({
+          audioBuffer: Buffer.from('edge-fallback'),
+          contentType: 'audio/mpeg',
+        }),
+      });
+      assert.equal(groqRes.kind, 'audio');
+      if (groqRes.kind === 'audio') {
+        assert.equal(groqRes.providerUsed, 'groq');
+        assert.equal(groqRes.contentType, 'audio/wav');
+      }
+      assert.equal(capturedOrpheusModel, 'canopylabs/orpheus-v1-english');
+    } finally {
+      groqTtsMock.mock.restore();
+    }
+  } finally {
+    noPaidFetch.mock.restore();
+    if (prevOpenai !== undefined) process.env.OPENAI_API_KEY = prevOpenai;
+    else delete process.env.OPENAI_API_KEY;
+    if (prevGroq !== undefined) process.env.GROQ_API_KEY = prevGroq;
+    else delete process.env.GROQ_API_KEY;
   }
 });

@@ -33,6 +33,7 @@ import {
   createTwiggyMcpServer,
   formatError,
   formatSuccess,
+  normalizeMcpAcceptHeader,
 } from './mcp/server.ts';
 import {
   formatOrderResponse,
@@ -41,7 +42,10 @@ import {
 import { computeGroupBillSplits } from './services/group-order.service.ts';
 import { doCartSnapshotsMatch } from './services/order.service.ts';
 import { evaluateRestaurantCandidate } from './services/restaurant.service.ts';
-import { computeNextSimulatorTransition } from './services/simulator.service.ts';
+import {
+  computeNextSimulatorTransition,
+  createOrderSimulatorController,
+} from './services/simulator.service.ts';
 import { getCityWeather } from './services/weather.service.ts';
 
 async function withServer(
@@ -620,9 +624,9 @@ test('PreviewOrderOutputSchema parses group preview payload including budget fie
       },
     ],
     subtotal: 400,
-    delivery_fee: 30,
-    taxes: 20,
-    total_amount: 450,
+    delivery_fee: 0,
+    taxes: 0,
+    total_amount: 400,
     eta_mins: 24,
     delivery_instructions: 'Group Order (TWG123: Lunch)',
     requires_high_value_ack: false,
@@ -631,10 +635,12 @@ test('PreviewOrderOutputSchema parses group preview payload including budget fie
     exceeds_budget: false,
     budget_warning: false,
     budget_warning_message: null,
+    requires_budget_ack: false,
     user_budget: 500,
   };
   const parsed = PreviewOrderOutputSchema.parse(sampleGroupPreview);
-  assert.equal(parsed.total_amount, 450);
+  assert.equal(parsed.total_amount, 400);
+  assert.equal(parsed.requires_budget_ack, false);
   assert.equal(parsed.budget_warning, false);
 });
 
@@ -783,4 +789,104 @@ test('Extra edge cases: LNG-02 candidate exclusion, CTX-03 rounded weather cache
   );
   assert.equal(hostZeroSplit[0]?.shareTotal, 0);
   assert.equal(hostZeroSplit[1]?.shareTotal, 450);
+});
+
+test('createOrderSimulatorController pauses at idle, wakes on order placement, and avoids mid-tick stop race', async () => {
+  let activeOrders = 0;
+  let ticks = 0;
+  let releaseMidTick!: () => void;
+  let slowMode = false;
+
+  const ctrl = createOrderSimulatorController(async () => {
+    ticks += 1;
+    if (slowMode) {
+      await new Promise<void>((r) => {
+        releaseMidTick = r;
+      });
+    }
+    return { transitioned: 0, activeRemaining: activeOrders };
+  }, 15);
+
+  try {
+    // 1. Boot check with 0 active orders must stay paused (0 idle DB queries)
+    await ctrl.runTick();
+    assert.equal(ticks, 1);
+    assert.equal(ctrl.isPolling(), false);
+
+    // 2. Order placed -> wake() starts polling; stops automatically once activeRemaining returns to 0
+    activeOrders = 1;
+    ctrl.wake();
+    assert.equal(ctrl.isPolling(), true);
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(ticks >= 2, true);
+
+    activeOrders = 0;
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(ctrl.isPolling(), false);
+
+    // 3. Mid-tick wake() while tick started with 0 active orders must NOT get stopped by stale tick completion
+    slowMode = true;
+    const pendingTick = ctrl.runTick();
+    await new Promise((r) => setTimeout(r, 10));
+    activeOrders = 1;
+    ctrl.wake();
+    slowMode = false;
+    releaseMidTick();
+    await pendingTick;
+    assert.equal(ctrl.isPolling(), true);
+  } finally {
+    ctrl.stop();
+  }
+});
+
+test('normalizeMcpAcceptHeader fills in missing media types in headers and rawHeaders', () => {
+  const jsonOnly = {
+    headers: { accept: 'application/json' } as Record<string, string | undefined>,
+    rawHeaders: ['Host', 'x', 'accept', 'application/json'],
+  };
+  const jsonOnlyClient = normalizeMcpAcceptHeader(jsonOnly as never);
+  assert.equal(jsonOnlyClient, true);
+  assert.equal(jsonOnly.headers.accept, 'application/json, text/event-stream');
+  assert.deepEqual(jsonOnly.rawHeaders, ['Host', 'x', 'Accept', 'application/json, text/event-stream']);
+
+  const missing = { headers: {} as Record<string, string | undefined>, rawHeaders: [] as string[] };
+  assert.equal(normalizeMcpAcceptHeader(missing as never), true);
+  assert.equal(missing.headers.accept, 'application/json, text/event-stream');
+
+  const both = {
+    headers: { accept: 'application/json, text/event-stream' } as Record<string, string | undefined>,
+    rawHeaders: ['Accept', 'application/json, text/event-stream'],
+  };
+  assert.equal(normalizeMcpAcceptHeader(both as never), false);
+  assert.deepEqual(both.rawHeaders, ['Accept', 'application/json, text/event-stream']);
+
+  const wildcard = { headers: { accept: '*/*' } as Record<string, string | undefined>, rawHeaders: ['Accept', '*/*'] };
+  assert.equal(normalizeMcpAcceptHeader(wildcard as never), false);
+});
+
+test('createApp trusts one proxy hop by default so rate limits key on the real client IP', () => {
+  const prev = process.env.TRUST_PROXY;
+  delete process.env.TRUST_PROXY;
+  assert.equal(createApp().get('trust proxy'), 1);
+  process.env.TRUST_PROXY = 'false';
+  assert.equal(createApp().get('trust proxy'), false);
+  if (prev === undefined) delete process.env.TRUST_PROXY;
+  else process.env.TRUST_PROXY = prev;
+});
+
+test('MCP 401 responses carry a WWW-Authenticate Bearer challenge', async () => {
+  const server = http.createServer(createApp());
+  await new Promise<void>((resolve) => server.listen(0, resolve));
+  const { port } = server.address() as AddressInfo;
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/mcp`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+    });
+    assert.equal(res.status, 401);
+    assert.match(res.headers.get('www-authenticate') ?? '', /^Bearer realm="twiggy-mcp"/);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
 });

@@ -438,11 +438,15 @@ async function main() {
   });
   assert.equal(voiceSpeakOk.status, 200);
   const speakCt = voiceSpeakOk.headers.get('content-type') || '';
-  if (speakCt.includes('application/json')) {
-    const fallback = (await voiceSpeakOk.json()) as { mode: string; spokenText: string };
-    assert.equal(fallback.mode, 'browser_tts');
-    assert.equal(fallback.spokenText.length > 0, true);
-  }
+  const speakProvider = voiceSpeakOk.headers.get('x-voice-provider') || 'unknown';
+  assert.equal(
+    speakCt.startsWith('audio/'),
+    true,
+    `Expected server audio/* response from /api/voice/speak, got ${speakCt}`,
+  );
+  const speakBuf = await voiceSpeakOk.arrayBuffer();
+  assert.equal(speakBuf.byteLength > 1000, true, 'Expected non-empty server TTS audio bytes');
+  console.log(`  [PASS] Voice server audio /api/voice/speak (${speakProvider}, ${speakCt}, ${speakBuf.byteLength} bytes)`);
 
   const voiceTranscribeUnauth = await fetch(`${WEB_BASE}/api/voice/transcribe`, {
     method: 'POST',

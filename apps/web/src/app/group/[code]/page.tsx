@@ -906,11 +906,11 @@ export default function SharedGroupOrderPage({
                 </div>
                 <div className="flex justify-between">
                   <span>Delivery Fee (shared)</span>
-                  <span>₹{group.delivery_fee}</span>
+                  <span>{group.delivery_fee > 0 ? `₹${group.delivery_fee}` : 'Free'}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span>Taxes 5% GST (shared)</span>
-                  <span>₹{group.taxes}</span>
+                  <span>GST</span>
+                  <span>{group.taxes > 0 ? `₹${group.taxes}` : 'Included'}</span>
                 </div>
                 <div className="flex justify-between text-sm font-extrabold text-slate-900 pt-1.5 border-t border-slate-100">
                   <span>Total</span>

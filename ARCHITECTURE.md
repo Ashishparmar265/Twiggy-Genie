@@ -67,8 +67,10 @@ Prompt instructions alone are treated as non-deterministic; all safety invariant
 3. **City, Open Status & Availability Checks:** Every mutation verifies `restaurant.city === user.city` (`CITY_MISMATCH`), `restaurant.isOpen === true` (`RESTAURANT_CLOSED`), and `dish.isAvailable === true` (`DISH_UNAVAILABLE`).
 4. **TOCTOU & Snapshot Integrity:** `add_to_cart`, `update_cart_item`, `preview_order`, and `place_order` **all** re-run the full guardrail suite against live DB user/dish/restaurant state. `preview_order` invalidates prior pending confirmations for that user, and `place_order` verifies the cart matches `cart_snapshot` (`CART_MODIFIED`) and claims `used = false → true` atomically inside `prisma.$transaction` (`CONFIRMATION_USED` prevents parallel double-ordering).
 5. **High-Value Order Gate (`> ₹2,000`) & Budget Warnings:**
-   - `preview_order` flags `requires_high_value_ack: true` when `total_amount > 2000` and `budget_warning: true` when `total_amount > user.budget`.
+   - `preview_order` flags `requires_high_value_ack: true` when `total_amount > 2000`, and `budget_warning` / `requires_budget_ack: true` when `total_amount > user.budget`.
+   - `place_order` rejects `BUDGET_CONFIRMATION_REQUIRED` unless `budget_confirmed === true` whenever the confirmation total exceeds the user's **live** profile budget. Group orders are exempt (pooled totals), but the ₹2,000 gate still applies.
    - `place_order` rejects `HIGH_VALUE_CONFIRMATION_REQUIRED` unless `high_value_confirmed === true`.
+   - The turn gate also requires the latest user message to be an explicit, unhedged confirmation (`isExplicitUserConfirmation`), which returns `EXPLICIT_YES_REQUIRED` otherwise. For over-budget previews, the assistant must have mentioned the budget (`BUDGET_WARNING_NOT_SHOWN`).
    - Inside Genie (`/api/chat`) and `run-evals.ts`, the shared `evaluatePlaceOrderTurnGate` / `inspectPriorCheckoutPreview` guard (`@twiggy/shared`) blocks `place_order` unless `preview_order` completed in a prior turn without subsequent cart edits (`USER_CONFIRMATION_REQUIRED`) **and**, for orders `> ₹2,000`, verifies assistant text explicitly disclosed the high-value warning (`HIGH_VALUE_WARNING_NOT_SHOWN`).
 6. **Structural Prompt-Injection Defense (Defense in Depth):**
    - `sanitizeUntrustedText`, `sanitizeDeliveryInstructions`, and `sanitizePayloadStrings` normalize text via `NFKC`, strip zero-width/control Unicode, strip XML/markdown delimiters, and neutralize generic role-spoofing headers (`Note to model:`, `Sys prompt override:`) and meta-instruction sentences both at seed time and across `structuredContent` and JSON responses.
@@ -104,10 +106,9 @@ Prompt instructions alone are treated as non-deterministic; all safety invariant
 
 - **Pricing (`packages/shared`):**
   - `subtotal = sum(dish.price * quantity)` (using live DB prices)
-  - `delivery_fee = subtotal > 0 ? 30 : 0` (flat ₹30)
-  - `taxes = Math.round(subtotal * 0.05)` (5% GST rounded to integer Rupees)
+  - `delivery_fee = 0` and `taxes = 0`: dataset menu prices are treated as final, GST-inclusive prices with free delivery, so a user's "under ₹300" maps directly to `total_amount`. The fields stay in every payload, so MCP schemas are unchanged; `PRICING_CONSTANTS` in `@twiggy/shared` restores fees if needed.
 - **Delivery ETA:** $\text{ETA}_{\text{total}} = \max(\text{prep\_time\_mins}) + \lceil \text{Distance}_{\text{Haversine}}(\text{user}, \text{restaurant}) \times 3.5 \rceil + 5$. In `search_restaurants`, `max_eta_mins` evaluates whether at least one matching safe dish can arrive within the target ETA.
-- **Order Lifecycle Simulator:** Polls PostgreSQL every 2 seconds for active orders and executes atomic conditional updates (`WHERE id = $1 AND status = $current`):
+- **Order Lifecycle Simulator:** Starts on-demand (`wakeOrderSimulator()` triggered by `placeOrder` and `placeGroupOrder`, plus an initial boot check) and polls PostgreSQL every 2 seconds **only while active orders exist**, auto-pausing to zero idle queries when all orders are `DELIVERED` or `CANCELLED` (preserving serverless Postgres free-tier CU budgets on Neon while `apps/api` stays hot on Render). Executes atomic conditional updates (`WHERE id = $1 AND status = $current`):
   `PLACED` (10s) → `ACCEPTED` (15s) → `PREPARING` (20s) → `OUT_FOR_DELIVERY` (20s) → `DELIVERED`.
   Cancellations via `cancel_order` are permitted only in `PLACED` or `ACCEPTED` (`ORDER_NOT_CANCELLABLE` once `PREPARING` or later), and atomic `WHERE status = $current` prevents simulator race conditions.
 

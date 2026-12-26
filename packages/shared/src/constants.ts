@@ -223,8 +223,11 @@ export const CUISINE_SYNONYMS: Record<string, string> = {
 };
 
 export const PRICING_CONSTANTS = {
-  FLAT_DELIVERY_FEE: 30,
-  TAX_RATE: 0.05,
+  // Menu prices in the dataset are treated as final, GST-inclusive prices with free
+  // delivery, so a user's "under ₹300" maps directly to the order total. The
+  // delivery_fee / taxes fields are kept (always 0) for schema stability.
+  FLAT_DELIVERY_FEE: 0,
+  TAX_RATE: 0,
   HIGH_VALUE_THRESHOLD: 2000,
   CONFIRMATION_TTL_MS: 5 * 60 * 1000,
 } as const;

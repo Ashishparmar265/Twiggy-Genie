@@ -14,6 +14,7 @@ import {
 } from '@twiggy/shared';
 import { emitUserEvent } from '../lib/events';
 import { viewCart } from './cart.service';
+import { wakeOrderSimulator } from './simulator.service';
 
 export interface CartSnapshotItem {
   dishId: string;
@@ -122,8 +123,9 @@ export async function previewOrder(
     budget_warning: pricing.totalAmount > user.budget,
     budget_warning_message:
       pricing.totalAmount > user.budget
-        ? `Total ₹${pricing.totalAmount} exceeds your profile meal budget of ₹${user.budget}. Warn the user and ask whether they want to proceed or pick a lower-priced option.`
+        ? `Total ₹${pricing.totalAmount} exceeds your profile meal budget of ₹${user.budget}. Warn the user and ask whether they want to proceed or pick a lower-priced option; place_order needs budget_confirmed=true if they agree.`
         : null,
+    requires_budget_ack: pricing.totalAmount > user.budget,
     user_budget: user.budget,
   };
 }
@@ -146,7 +148,11 @@ export function doCartSnapshotsMatch(
 
 export async function placeOrder(
   user: User,
-  input: { confirmation_id: string; high_value_confirmed?: boolean },
+  input: {
+    confirmation_id: string;
+    high_value_confirmed?: boolean;
+    budget_confirmed?: boolean;
+  },
 ) {
   const confirmation = await prisma.orderConfirmation.findUnique({
     where: { id: input.confirmation_id },
@@ -188,6 +194,17 @@ export async function placeOrder(
         totalAmount: confirmation.totalAmount,
         threshold: PRICING_CONSTANTS.HIGH_VALUE_THRESHOLD,
       },
+      400,
+    );
+  }
+
+  // Budget is checked against the user's live profile budget (not the one at preview
+  // time), so lowering the budget after a preview still forces a fresh acknowledgement.
+  if (confirmation.totalAmount > user.budget && input.budget_confirmed !== true) {
+    throw new GuardrailError(
+      'BUDGET_CONFIRMATION_REQUIRED',
+      `Order total ₹${confirmation.totalAmount} exceeds the user's budget of ₹${user.budget}. Tell the user, and only if they explicitly agree to go over budget call place_order again with budget_confirmed=true.`,
+      { totalAmount: confirmation.totalAmount, budget: user.budget },
       400,
     );
   }
@@ -300,6 +317,7 @@ export async function placeOrder(
 
   const orderPayload = formatOrderResponse(createdOrder);
   emitUserEvent(user.id, 'order.updated', orderPayload);
+  wakeOrderSimulator();
   return orderPayload;
 }
 

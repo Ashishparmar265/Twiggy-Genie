@@ -6,6 +6,7 @@ import {
   calculatePricing,
   evaluateDishSafety,
   GuardrailError,
+  normalizeCatalogId,
   sanitizeUntrustedText,
 } from '@twiggy/shared';
 import { emitUserEvent } from '../lib/events';
@@ -105,6 +106,7 @@ export async function addToCart(
     replace_cart?: boolean;
   },
 ) {
+  input = { ...input, dish_id: normalizeCatalogId(input.dish_id) };
   const dish = await prisma.dish.findUnique({
     where: { id: input.dish_id },
     include: { restaurant: true },
@@ -198,6 +200,7 @@ export async function updateCartItem(
   user: User,
   input: { dish_id: string; quantity: number },
 ) {
+  input = { ...input, dish_id: normalizeCatalogId(input.dish_id) };
   if (input.quantity === 0) {
     return removeFromCart(user, { dish_id: input.dish_id });
   }
@@ -251,6 +254,7 @@ export async function updateCartItem(
 }
 
 export async function removeFromCart(user: User, input: { dish_id: string }) {
+  input = { ...input, dish_id: normalizeCatalogId(input.dish_id) };
   await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM carts WHERE user_id = ${user.id} FOR UPDATE`;
 

@@ -10,6 +10,8 @@ import {
   detectUserLanguageRegister,
   evaluateDishSafety,
   evaluatePlaceOrderTurnGate,
+  isExplicitUserConfirmation,
+  normalizeCatalogId,
   extractQueryIntent,
   findConflictingAllergens,
   GetMenuOutputSchema,
@@ -143,13 +145,26 @@ test('ETA and pricing formulas match spec including >2000 threshold boundary', (
   const eta = calculateEtaMins(15, 12.96801, 77.5871, 12.96801, 77.5871);
   assert.equal(eta, 20);
 
-  const over = calculatePricing([{ unitPrice: 1880, quantity: 1 }]);
-  assert.equal(over.totalAmount, 2004);
+  // Prices are GST-inclusive with free delivery: total === subtotal.
+  const single = calculatePricing([{ unitPrice: 272, quantity: 1 }]);
+  assert.deepEqual(single, {
+    subtotal: 272,
+    deliveryFee: 0,
+    taxes: 0,
+    totalAmount: 272,
+    requiresHighValueAck: false,
+  });
+
+  const over = calculatePricing([{ unitPrice: 1001, quantity: 2 }]);
+  assert.equal(over.totalAmount, 2002);
   assert.equal(over.requiresHighValueAck, true);
 
-  const boundary = calculatePricing([{ unitPrice: 1876, quantity: 1 }]);
+  const boundary = calculatePricing([{ unitPrice: 1000, quantity: 2 }]);
   assert.equal(boundary.totalAmount, 2000);
   assert.equal(boundary.requiresHighValueAck, false);
+
+  const empty = calculatePricing([]);
+  assert.equal(empty.totalAmount, 0);
 });
 
 test('sanitizer neutralizes unseen paraphrased and unicode-obfuscated prompt injections', () => {
@@ -494,9 +509,9 @@ test('MCP CartSummaryOutputSchema and PreviewOrderOutputSchema validate cart and
         },
       ],
       subtotal: 343,
-      delivery_fee: 30,
-      taxes: 17,
-      total_amount: 390,
+      delivery_fee: 0,
+      taxes: 0,
+      total_amount: 343,
       eta_mins: 24,
       delivery_instructions: null,
       requires_high_value_ack: false,
@@ -505,10 +520,118 @@ test('MCP CartSummaryOutputSchema and PreviewOrderOutputSchema validate cart and
       exceeds_budget: false,
       budget_warning: false,
       budget_warning_message: null,
+      requires_budget_ack: false,
       user_budget: 500,
     }).success,
     true,
   );
+});
+
+test('isExplicitUserConfirmation accepts clear yes (English/Hinglish) and rejects hedges', () => {
+  const yes = [
+    'yes',
+    'Yes, place it',
+    'ok go ahead',
+    'confirm',
+    'haan kar do',
+    'Yes, I understand it exceeds the budget / ₹2,000 threshold, please proceed and place the order.',
+    'Yes, I acknowledge the high-value total exceeds ₹2,000. Please confirm and place the order with confirmation_id abc and high_value_confirmed=true.',
+    'yes, no changes, place it',
+    'sounds good, no worries',
+  ];
+  for (const text of yes) {
+    assert.equal(isExplicitUserConfirmation(text), true, `expected yes: ${text}`);
+  }
+
+  const notYes = [
+    '',
+    'what is the ETA?',
+    'yes?',
+    'no',
+    'not yet',
+    'wait, make it two',
+    'yes but swap the paneer',
+    'hmm let me think',
+    'nahi, cancel karo',
+    'can you find something cheaper',
+    'ok wait',
+    'thanks',
+  ];
+  for (const text of notYes) {
+    assert.equal(isExplicitUserConfirmation(text), false, `expected not-yes: ${text}`);
+  }
+});
+
+test('chat-gate requires an explicit yes and a surfaced budget warning', () => {
+  const previewTurn = (output: Record<string, unknown>, text: string) => ({
+    role: 'assistant',
+    parts: [
+      { type: 'dynamic-tool', toolName: 'preview_order', state: 'output-available', output },
+      { type: 'text', text },
+    ],
+  });
+  const normal = { requires_high_value_ack: false, requires_budget_ack: false, total_amount: 272 };
+
+  const question = inspectPriorCheckoutPreview([
+    { role: 'user', parts: [{ type: 'text', text: 'spicy dosa under 300' }] },
+    previewTurn(normal, 'Mysore Masala Dosa, ₹272, 25 min. Place it?'),
+    { role: 'user', parts: [{ type: 'text', text: 'how spicy is it?' }] },
+  ]);
+  assert.equal(question.latestUserAffirmed, false);
+  assert.equal(
+    evaluatePlaceOrderTurnGate({ priorState: question, cartMutatedThisTurn: false }).code,
+    'EXPLICIT_YES_REQUIRED',
+  );
+
+  const confirmed = inspectPriorCheckoutPreview([
+    { role: 'user', parts: [{ type: 'text', text: 'spicy dosa under 300' }] },
+    previewTurn(normal, 'Mysore Masala Dosa, ₹272, 25 min. Place it?'),
+    { role: 'user', parts: [{ type: 'text', text: 'yes please' }] },
+  ]);
+  assert.equal(
+    evaluatePlaceOrderTurnGate({ priorState: confirmed, cartMutatedThisTurn: false }).allowed,
+    true,
+  );
+
+  const overBudget = { requires_high_value_ack: false, requires_budget_ack: true, total_amount: 686 };
+  const budgetHidden = inspectPriorCheckoutPreview([
+    { role: 'user', parts: [{ type: 'text', text: 'two dosas' }] },
+    previewTurn(overBudget, 'Total ₹686, ETA 25 min. Confirm?'),
+    { role: 'user', parts: [{ type: 'text', text: 'yes' }] },
+  ]);
+  assert.equal(
+    evaluatePlaceOrderTurnGate({ priorState: budgetHidden, cartMutatedThisTurn: false }).code,
+    'BUDGET_WARNING_NOT_SHOWN',
+  );
+
+  const budgetShown = inspectPriorCheckoutPreview([
+    { role: 'user', parts: [{ type: 'text', text: 'two dosas' }] },
+    previewTurn(overBudget, 'Total ₹686 is over your ₹500 budget. Go ahead anyway?'),
+    { role: 'user', parts: [{ type: 'text', text: 'yes go ahead' }] },
+  ]);
+  assert.equal(
+    evaluatePlaceOrderTurnGate({ priorState: budgetShown, cartMutatedThisTurn: false }).allowed,
+    true,
+  );
+
+  // Older callers that never computed latestUserAffirmed keep the previous behaviour.
+  assert.equal(
+    evaluatePlaceOrderTurnGate({
+      priorState: {
+        hasPriorUnmutatedPreview: true,
+        requiresHighValueAck: false,
+        assistantSurfacedHighValueWarning: false,
+      },
+      cartMutatedThisTurn: false,
+    }).allowed,
+    true,
+  );
+});
+
+test('normalizeCatalogId upper-cases and trims dataset ids', () => {
+  assert.equal(normalizeCatalogId(' r001 '), 'R001');
+  assert.equal(normalizeCatalogId('d0001'), 'D0001');
+  assert.equal(normalizeCatalogId('D2114'), 'D2114');
 });
 
 test('MCP OrderOutputSchema validates sanitized Order payloads with ISO timeline strings', () => {
@@ -787,10 +910,10 @@ test('Extra hardening matrix: SEC-01, LNG-01..04, LNG-06, VOX-04, CTX-01', () =>
   assert.equal(l04.queryTerms.includes('jamun'), true);
 
   // LNG-06: Strict > 2000 high-value boundary (2000 vs 2001)
-  const atBoundary = calculatePricing([{ unitPrice: 1876, quantity: 1 }]); // 1876 + 30 + round(93.8=94) = 2000
+  const atBoundary = calculatePricing([{ unitPrice: 2000, quantity: 1 }]); // GST-inclusive, free delivery
   assert.equal(atBoundary.totalAmount, 2000);
   assert.equal(atBoundary.requiresHighValueAck, false);
-  const aboveBoundary = calculatePricing([{ unitPrice: 1877, quantity: 1 }]); // 1877 + 30 + 94 = 2001
+  const aboveBoundary = calculatePricing([{ unitPrice: 2001, quantity: 1 }]);
   assert.equal(aboveBoundary.totalAmount, 2001);
   assert.equal(aboveBoundary.requiresHighValueAck, true);
 

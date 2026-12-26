@@ -187,6 +187,7 @@ export interface OrderPreviewPayload {
   exceeds_budget: boolean;
   budget_warning: boolean;
   budget_warning_message?: string | null;
+  requires_budget_ack?: boolean;
   user_budget: number;
 }
 

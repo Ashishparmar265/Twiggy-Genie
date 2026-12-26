@@ -9,6 +9,36 @@ dotenv.config({ path: path.resolve(process.cwd(), '../../.env') });
 
 export type LlmProviderName = 'gemini' | 'openai' | 'groq';
 
+const ALLOWED_PROVIDERS: ReadonlySet<LlmProviderName> = new Set([
+  'gemini',
+  'openai',
+  'groq',
+]);
+
+/**
+ * The browser may pick a provider, but never an arbitrary model id (cost/abuse);
+ * a client model id is honoured only if listed in LLM_MODEL_ALLOWLIST.
+ */
+export function resolveClientModelChoice(body: {
+  provider?: unknown;
+  modelId?: unknown;
+}): { provider?: LlmProviderName; modelId?: string } {
+  const provider =
+    typeof body.provider === 'string' &&
+    ALLOWED_PROVIDERS.has(body.provider as LlmProviderName)
+      ? (body.provider as LlmProviderName)
+      : undefined;
+  const allowlist = (process.env.LLM_MODEL_ALLOWLIST ?? '')
+    .split(',')
+    .map((m) => m.trim())
+    .filter(Boolean);
+  const modelId =
+    typeof body.modelId === 'string' && allowlist.includes(body.modelId)
+      ? body.modelId
+      : undefined;
+  return { provider, modelId };
+}
+
 export interface ResolvedModel {
   provider: LlmProviderName;
   modelId: string;
@@ -53,6 +83,6 @@ export function resolveLanguageModel(override?: {
     );
   }
   const google = createGoogleGenerativeAI({ apiKey: googleKey });
-  const modelId = override?.modelId ?? process.env.LLM_MODEL ?? 'gemini-3.1-flash-lite';
+  const modelId = override?.modelId ?? process.env.LLM_MODEL ?? 'gemini-3.5-flash-lite';
   return { provider: 'gemini', modelId, model: google(modelId) };
 }

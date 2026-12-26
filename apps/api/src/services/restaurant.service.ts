@@ -5,6 +5,7 @@ import {
   evaluateDishSafety,
   extractQueryIntent,
   GuardrailError,
+  normalizeCatalogId,
   normalizeCity,
   normalizeSpiceFilter,
   sanitizeUntrustedText,
@@ -377,8 +378,9 @@ export async function getMenu(
     include_incompatible?: boolean;
   },
 ) {
+  const restaurantId = normalizeCatalogId(input.restaurant_id);
   const restaurant = await prisma.restaurant.findUnique({
-    where: { id: input.restaurant_id },
+    where: { id: restaurantId },
     include: {
       dishes: {
         orderBy: [{ rating: 'desc' }, { price: 'asc' }],
@@ -389,18 +391,9 @@ export async function getMenu(
   if (!restaurant) {
     throw new GuardrailError(
       'RESTAURANT_NOT_FOUND',
-      `Restaurant "${input.restaurant_id}" was not found.`,
-      { restaurantId: input.restaurant_id },
+      `Restaurant "${restaurantId}" was not found.`,
+      { restaurantId },
       404,
-    );
-  }
-
-  if (!restaurant.isOpen) {
-    throw new GuardrailError(
-      'RESTAURANT_CLOSED',
-      `Restaurant "${restaurant.name}" (${restaurant.id}) is currently closed.`,
-      { restaurantId: restaurant.id },
-      400,
     );
   }
 
@@ -503,5 +496,11 @@ export async function getMenu(
     ...(input.include_incompatible === true
       ? { incompatible_dishes: incompatibleDishes }
       : {}),
+    // Closed restaurants still show their menu (so an agent can explain), but every
+    // dish fails evaluateDishSafety with RESTAURANT_CLOSED, so safe_dishes is empty and
+    // add_to_cart / preview_order / place_order all reject it.
+    notice: restaurant.isOpen
+      ? null
+      : `Restaurant "${sanitizeUntrustedText(restaurant.name)}" (${restaurant.id}) is currently closed and cannot take orders. Suggest an open restaurant instead.`,
   };
 }

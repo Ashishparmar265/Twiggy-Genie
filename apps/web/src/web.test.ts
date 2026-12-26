@@ -7,7 +7,7 @@ import {
   type GateMessage,
 } from '@twiggy/shared';
 import { checkSlidingWindowLimit } from './lib/rate-limit';
-import { resolveLanguageModel } from './lib/llm';
+import { resolveClientModelChoice, resolveLanguageModel } from './lib/llm';
 
 test('checkSlidingWindowLimit allows requests up to limit and tracks remaining count', () => {
   const ns = `web-allow-${Date.now()}`;
@@ -173,5 +173,27 @@ test('shared buildGenieSystemPrompt handles users with empty order history clean
   );
   assert.equal(prompt.includes('City: Pune'), true);
   assert.equal(prompt.includes('No prior order history.'), true);
-  assert.equal(prompt.includes('₹30 flat delivery fee plus 5% GST'), true);
+  assert.equal(prompt.includes('GST-inclusive with free delivery'), true);
+  assert.equal(prompt.includes('budget_confirmed=true'), true);
+  assert.equal(/₹30 (?:flat|delivery)|5% GST/.test(prompt), false);
+});
+
+test('resolveClientModelChoice only honours known providers and allowlisted model ids', () => {
+  const prev = process.env.LLM_MODEL_ALLOWLIST;
+  delete process.env.LLM_MODEL_ALLOWLIST;
+  assert.deepEqual(resolveClientModelChoice({ provider: 'groq', modelId: 'gpt-5-pro' }), {
+    provider: 'groq',
+    modelId: undefined,
+  });
+  assert.deepEqual(resolveClientModelChoice({ provider: 'anthropic' }), {
+    provider: undefined,
+    modelId: undefined,
+  });
+  process.env.LLM_MODEL_ALLOWLIST = 'gemini-3.5-flash-lite, llama-3.3-70b-versatile';
+  assert.equal(
+    resolveClientModelChoice({ provider: 'groq', modelId: 'llama-3.3-70b-versatile' }).modelId,
+    'llama-3.3-70b-versatile',
+  );
+  if (prev === undefined) delete process.env.LLM_MODEL_ALLOWLIST;
+  else process.env.LLM_MODEL_ALLOWLIST = prev;
 });
