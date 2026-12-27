@@ -289,3 +289,17 @@ Menu prices are final (GST-inclusive, free delivery), so a stated price cap maps
    TWIGGY_API_URL=https://<render-host> pnpm eval:e2e
    ```
 
+
+---
+
+## AI Usage Log
+
+| Area | Tools | How they were used |
+| :--- | :--- | :--- |
+| Planning | ChatGPT, Gemini | Discussing the pipeline and architecture before building |
+| Implementation | Antigravity, Claude Code | Coding assistance while building the API, MCP server and Genie web app |
+| Security and guardrails | Written by hand | Auth, token handling, confirmation flow and guardrail layer; later fixes (diet synonyms, explicit-yes gate, budget enforcement) made with Claude Code |
+| Deployment | Done manually | Render, Neon and Vercel set up and deployed by hand; Claude Code helped fix the build config |
+| Testing and evals | Claude Code | Designing the contract test cases, eval checker fixes, and running the live tests |
+
+All changes were reviewed and tested (unit tests, contract tests, live evals) before merging.
