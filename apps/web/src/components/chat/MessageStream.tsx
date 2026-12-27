@@ -231,7 +231,7 @@ export function MessageStream({
         prompt: 'Order something spicy under ₹300 that arrives in 30 mins',
       },
       {
-        tag: 'Allergy check',
+        tag: 'Safety check',
         icon: ShieldAlert,
         accent: 'text-[#DC2626] bg-rose-50 border-rose-200',
         prompt: guardrailPrompt,
