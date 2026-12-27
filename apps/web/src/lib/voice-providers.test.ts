@@ -209,8 +209,8 @@ test('Groq / failing TTS returns browser_tts fallback cleanly', async () => {
   }
 });
 
-test('VOX-03 & VOX-05: Hallucination filter traps, odd-length PCM alignment, and empty Gemini PCM fallback', async () => {
-  // VOX-03: Whisper silence hallucinations & 0-byte audio
+test('Hallucination filter traps, odd-length PCM alignment, and empty Gemini PCM fallback', async () => {
+  // Whisper silence hallucinations & 0-byte audio
   assert.equal(filterWhisperHallucinations('Thank you for watching', 8000), '');
   assert.equal(filterWhisperHallucinations('Thank you for watching.', 8000), '');
   assert.equal(
@@ -220,14 +220,14 @@ test('VOX-03 & VOX-05: Hallucination filter traps, odd-length PCM alignment, and
   assert.equal(filterWhisperHallucinations('Subtitles by someone', 8000), '');
   assert.equal(filterWhisperHallucinations('Masala Dosa', 0), '');
 
-  // VOX-05 (part 1): Odd-length PCM16 is byte-aligned to even samples
+  // Odd-length PCM16 is byte-aligned to even samples
   const oddWav = pcm16ToWavBuffer(Buffer.alloc(161, 7), 24000, 1);
   assert.equal(oddWav.subarray(0, 4).toString('ascii'), 'RIFF');
   assert.equal(oddWav.subarray(8, 12).toString('ascii'), 'WAVE');
   assert.equal(oddWav.readUInt32LE(40), 160);
   assert.equal(oddWav.length, 44 + 160);
 
-  // VOX-05 (part 2): Empty PCM from Gemini TTS cleanly falls back to browser_tts
+  // Empty PCM from Gemini TTS cleanly falls back to browser_tts
   const prevOpenai = process.env.OPENAI_API_KEY;
   const prevGem = process.env.GEMINI_API_KEY;
   const prevGoogle = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
@@ -279,7 +279,7 @@ test('VOX-03 & VOX-05: Hallucination filter traps, odd-length PCM alignment, and
   }
 });
 
-test('VOX-06: resolveEdgeTtsVoice picks Indian English vs Hindi/Hinglish neural voices cleanly', () => {
+test('resolveEdgeTtsVoice picks Indian English vs Hindi/Hinglish neural voices cleanly', () => {
   const en = resolveEdgeTtsVoice('Your Mysore Masala Dosa costs 260 rupees', 'en');
   assert.equal(en.voiceName, 'en-IN-NeerjaNeural');
   assert.equal(en.lang, 'en-IN');
@@ -292,7 +292,7 @@ test('VOX-06: resolveEdgeTtsVoice picks Indian English vs Hindi/Hinglish neural 
   assert.equal(hinglish.lang, 'hi-IN');
 });
 
-test('VOX-07: auto TTS prioritizes $0 Edge server audio ahead of paid OpenAI keys and supports Groq Orpheus', async () => {
+test('auto TTS prioritizes $0 Edge server audio ahead of paid OpenAI keys and supports Groq Orpheus', async () => {
   const prevOpenai = process.env.OPENAI_API_KEY;
   const prevGroq = process.env.GROQ_API_KEY;
   process.env.OPENAI_API_KEY = 'sk-mock-should-not-charge';

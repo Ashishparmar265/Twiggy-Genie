@@ -653,8 +653,8 @@ test('PreviewOrderOutputSchema parses group preview payload including budget fie
   assert.equal(parsed.budget_warning, false);
 });
 
-test('Extra edge cases: LNG-02 candidate exclusion, CTX-03 rounded weather cache precision, and GRP-01/02 bill splits', async () => {
-  // LNG-02: Hinglish negation excludes Paneer dish and matches Dal Makhani
+test('Hinglish negation, shared weather cache for nearby points, and group bill-split edge cases', async () => {
+  // Hinglish negation excludes Paneer dish and matches Dal Makhani
   const user = {
     city: 'Bengaluru',
     diet: 'veg' as const,
@@ -713,7 +713,7 @@ test('Extra edge cases: LNG-02 candidate exclusion, CTX-03 rounded weather cache
     );
   }
 
-  // CTX-03: Nearby coordinates (12.9716, 77.5946) and (12.9721, 77.5951) share 15-min rounded cache entry
+  // Nearby coordinates (12.9716, 77.5946) and (12.9721, 77.5951) share 15-min rounded cache entry
   let nearbyFetches = 0;
   const ctx03Mock = mock.method(globalThis, 'fetch', async () => {
     nearbyFetches += 1;
@@ -732,7 +732,7 @@ test('Extra edge cases: LNG-02 candidate exclusion, CTX-03 rounded weather cache
     ctx03Mock.mock.restore();
   }
 
-  // GRP-01: 3-way splits (₹100x3 -> ₹345, ₹101x3 -> ₹348, odd remainder -> ₹349) with exact sum invariant
+  // 3-way splits (₹100x3 -> ₹345, ₹101x3 -> ₹348, odd remainder -> ₹349) with exact sum invariant
   const split100 = computeGroupBillSplits(
     [
       { id: 'p1', subtotal: 100 },
@@ -787,7 +787,7 @@ test('Extra edge cases: LNG-02 candidate exclusion, CTX-03 rounded weather cache
     16,
   );
 
-  // GRP-02: Host has ₹0 items while Guest A has ₹400 -> Host pays ₹0, Guest A pays ₹450
+  // Host has ₹0 items while Guest A has ₹400 -> Host pays ₹0, Guest A pays ₹450
   const hostZeroSplit = computeGroupBillSplits(
     [
       { id: 'p1', subtotal: 0 },

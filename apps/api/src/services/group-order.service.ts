@@ -495,7 +495,7 @@ export async function resolveGroupActor(
   });
   if (otherGroupParticipant && otherGroupParticipant.groupOrderId !== group.id) {
     throw new GuardrailError(
-      'ORDER_NOT_CANCELLABLE',
+      'GROUP_FORBIDDEN',
       'Participant token is scoped to a different group order.',
       undefined,
       403,
@@ -726,7 +726,7 @@ export async function upsertGroupItem(
 ) {
   if (actor.group.expiresAt <= new Date()) {
     throw new GuardrailError(
-      'ORDER_NOT_CANCELLABLE',
+      'GROUP_ORDER_CLOSED',
       'Group order has expired and cannot be edited.',
       { status: 'EXPIRED' },
       410,
@@ -734,7 +734,7 @@ export async function upsertGroupItem(
   }
   if (actor.group.status !== 'OPEN') {
     throw new GuardrailError(
-      'ORDER_NOT_CANCELLABLE',
+      'GROUP_ORDER_CLOSED',
       `Group order is ${actor.group.status} and cannot be edited right now.`,
       { status: actor.group.status },
       409,
@@ -794,7 +794,7 @@ export async function upsertGroupItem(
       });
       if (hostClaim.count !== 1) {
         throw new GuardrailError(
-          'ORDER_NOT_CANCELLABLE',
+          'GROUP_ORDER_CLOSED',
           `Group order is no longer OPEN for editing.`,
           undefined,
           409,
@@ -807,7 +807,7 @@ export async function upsertGroupItem(
       }
     } else {
       // Atomic conditional update acquires row lock on group_orders so concurrent
-      // first-item adds (CON-01) and concurrent checkout (CON-02) serialize cleanly.
+      // first-item adds and concurrent checkout serialize cleanly.
       const claimed = await tx.groupOrder.updateMany({
         where: {
           id: freshGroup.id,
@@ -828,7 +828,7 @@ export async function upsertGroupItem(
         });
         if (latest.expiresAt <= now) {
           throw new GuardrailError(
-            'ORDER_NOT_CANCELLABLE',
+            'GROUP_ORDER_CLOSED',
             'Group order has expired and cannot be edited.',
             { status: 'EXPIRED' },
             410,
@@ -836,7 +836,7 @@ export async function upsertGroupItem(
         }
         if (latest.status !== 'OPEN') {
           throw new GuardrailError(
-            'ORDER_NOT_CANCELLABLE',
+            'GROUP_ORDER_CLOSED',
             `Group order is ${latest.status} and cannot be edited right now.`,
             { status: latest.status },
             409,
@@ -905,7 +905,7 @@ export async function updateGroupItemById(
 ) {
   if (actor.group.expiresAt <= new Date()) {
     throw new GuardrailError(
-      'ORDER_NOT_CANCELLABLE',
+      'GROUP_ORDER_CLOSED',
       'Group order has expired and cannot be edited.',
       { status: 'EXPIRED' },
       410,
@@ -913,7 +913,7 @@ export async function updateGroupItemById(
   }
   if (actor.group.status !== 'OPEN') {
     throw new GuardrailError(
-      'ORDER_NOT_CANCELLABLE',
+      'GROUP_ORDER_CLOSED',
       `Group order is ${actor.group.status} and cannot be edited.`,
       { status: actor.group.status },
       409,
@@ -935,7 +935,7 @@ export async function updateGroupItemById(
 
   if (item.participantId !== actor.participant.id && !actor.participant.isHost) {
     throw new GuardrailError(
-      'ORDER_NOT_CANCELLABLE',
+      'GROUP_FORBIDDEN',
       'You can only edit or remove items you added.',
       undefined,
       403,
@@ -954,7 +954,7 @@ export async function updateGroupItemById(
       });
       if (lockClaim.count !== 1) {
         throw new GuardrailError(
-          'ORDER_NOT_CANCELLABLE',
+          'GROUP_ORDER_CLOSED',
           'Group order is no longer OPEN for editing.',
           undefined,
           409,
@@ -989,7 +989,7 @@ export async function updateGroupItemById(
       });
       if (lockClaim.count !== 1) {
         throw new GuardrailError(
-          'ORDER_NOT_CANCELLABLE',
+          'GROUP_ORDER_CLOSED',
           'Group order is no longer OPEN for editing.',
           undefined,
           409,
@@ -1036,7 +1036,7 @@ export async function setGroupLock(
   }
   if (group.status === 'PLACED' || group.status === 'CANCELLED') {
     throw new GuardrailError(
-      'ORDER_NOT_CANCELLABLE',
+      'GROUP_ORDER_CLOSED',
       `Cannot change lock state after group order is ${group.status}.`,
       undefined,
       409,
@@ -1071,7 +1071,7 @@ export async function previewGroupOrder(
     group.expiresAt <= new Date()
   ) {
     throw new GuardrailError(
-      'ORDER_NOT_CANCELLABLE',
+      'GROUP_ORDER_CLOSED',
       `Group order cannot be previewed in status ${group.status}.`,
       { status: group.status },
       409,
@@ -1215,7 +1215,7 @@ export async function placeGroupOrder(
   }
   if (group.status !== 'OPEN' && group.status !== 'LOCKED') {
     throw new GuardrailError(
-      'ORDER_NOT_CANCELLABLE',
+      'GROUP_ORDER_CLOSED',
       `Group order is already ${group.status}.`,
       { status: group.status },
       409,
@@ -1313,7 +1313,7 @@ export async function placeGroupOrder(
 
   const createdOrder = await prisma.$transaction(async (tx) => {
     // 1. Atomically lock group_orders row BEFORE verifying items & claiming confirmation.
-    // This serializes concurrent checkout vs item mutations (CON-02) and prevents double-submit (CON-03).
+    // This serializes concurrent checkout vs item mutations and prevents double-submit.
     const groupLock = await tx.groupOrder.updateMany({
       where: {
         id: group.id,
@@ -1330,14 +1330,14 @@ export async function placeGroupOrder(
       const latest = await tx.groupOrder.findUnique({ where: { id: group.id } });
       if (latest && latest.expiresAt <= now) {
         throw new GuardrailError(
-          'ORDER_NOT_CANCELLABLE',
+          'GROUP_ORDER_CLOSED',
           'Group order has expired.',
           { status: 'EXPIRED' },
           410,
         );
       }
       throw new GuardrailError(
-        'ORDER_NOT_CANCELLABLE',
+        'GROUP_ORDER_CLOSED',
         `Group order is already ${latest?.status ?? 'PLACED'}.`,
         { status: latest?.status ?? 'PLACED' },
         409,

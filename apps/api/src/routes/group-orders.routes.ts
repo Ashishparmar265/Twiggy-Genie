@@ -337,7 +337,7 @@ groupOrdersRouter.post(
       return;
     }
 
-    // Reject cross-group participant token replay (SEC-03)
+    // Reject cross-group participant token replay
     const bearer = extractBearerToken(req.headers.authorization);
     if (bearer) {
       const part = await prisma.groupParticipant.findUnique({

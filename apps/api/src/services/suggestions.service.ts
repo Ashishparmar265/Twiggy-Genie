@@ -3,6 +3,7 @@ import {
   buildContextHeadline,
   calculateEtaMins,
   evaluateDishSafety,
+  dishBaseName,
   getIstTimeContext,
   normalizeCity,
   sanitizeUntrustedText,
@@ -133,12 +134,17 @@ export async function getContextualSuggestions(
       a.item.eta_mins - b.item.eta_mins,
   );
 
-  // Pick diverse dishes (up to 2 per restaurant) while preserving top relevance
+  // Keep the best-scoring copy of each dish (sizes and combos count as one dish)
+  // and at most 2 picks per restaurant.
   const perRestaurantCount = new Map<string, number>();
+  const seenDishes = new Set<string>();
   const diversePicks = [];
   for (const candidate of scored) {
     const count = perRestaurantCount.get(candidate.restaurantId) ?? 0;
     if (count >= 2) continue;
+    const baseName = dishBaseName(candidate.item.name);
+    if (seenDishes.has(baseName)) continue;
+    seenDishes.add(baseName);
     perRestaurantCount.set(candidate.restaurantId, count + 1);
     diversePicks.push(candidate.item);
     if (diversePicks.length >= limit) break;

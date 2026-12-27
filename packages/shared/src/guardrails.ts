@@ -85,7 +85,9 @@ export type GuardrailErrorCode =
   | 'HIGH_VALUE_CONFIRMATION_REQUIRED'
   | 'BUDGET_CONFIRMATION_REQUIRED'
   | 'ORDER_NOT_FOUND'
-  | 'ORDER_NOT_CANCELLABLE';
+  | 'ORDER_NOT_CANCELLABLE'
+  | 'GROUP_ORDER_CLOSED'
+  | 'GROUP_FORBIDDEN';
 
 export interface GuardrailViolation {
   code: GuardrailErrorCode;

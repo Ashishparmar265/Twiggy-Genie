@@ -428,3 +428,11 @@ export function detectUserLanguageRegister(text: string): 'hinglish' | 'en' {
 export function normalizeCatalogId(id: string): string {
   return id.trim().toUpperCase();
 }
+
+/**
+ * Dish name without its variant suffix, lower-cased: "Masala Dosa (Large)" -> "masala dosa".
+ * The catalog lists sizes and combos as separate dishes, so this groups them.
+ */
+export function dishBaseName(name: string): string {
+  return name.replace(/\s*\([^)]*\)\s*$/, '').trim().toLowerCase();
+}
