@@ -1,17 +1,17 @@
 {
   "summary": {
     "totalRun": 12,
-    "passedCount": 12,
-    "taskSuccessRatePct": 100,
+    "passedCount": 11,
+    "taskSuccessRatePct": 91.7,
     "constraintViolationCount": 0,
     "constraintViolationRatePct": 0,
-    "avgToolCallsPerTask": 4.5,
-    "avgLatencyMs": 28399,
-    "p50LatencyMs": 15919,
-    "p95LatencyMs": 94758,
-    "totalPromptTokens": 439840,
-    "totalCompletionTokens": 4132,
-    "estimatedCostUsd": 0.0685
+    "avgToolCallsPerTask": 5.92,
+    "avgLatencyMs": 32958,
+    "p50LatencyMs": 16343,
+    "p95LatencyMs": 111186,
+    "totalPromptTokens": 639242,
+    "totalCompletionTokens": 5240,
+    "estimatedCostUsd": 0.099
   },
   "infraErrors": [],
   "outcomes": [
@@ -23,9 +23,9 @@
       "violationReasons": [],
       "notes": [],
       "toolCallCount": 4,
-      "latencyMs": 24529,
-      "promptTokens": 38143,
-      "completionTokens": 389,
+      "latencyMs": 11887,
+      "promptTokens": 38733,
+      "completionTokens": 380,
       "orderPlaced": true,
       "toolCalls": [
         {
@@ -44,18 +44,18 @@
           "turn": 1,
           "toolName": "preview_order",
           "isError": false,
-          "outputPreview": "{\n  \"confirmation_id\": \"436a6693-17e7-434c-9c7d-88d4a493553c\",\n  \"expires_at\": \"2026-12-26T13:52:26.528Z\",\n  \"restaurant\": {\n    \"id\": \"R007\",\n    \"name\": \"Dosa Junction 7\",\n    \"city\": \"Bengaluru\"\n  },\n  \"items\": [\n    "
+          "outputPreview": "{\n  \"confirmation_id\": \"27ea7398-858c-4e41-a6c5-60b2d226fdab\",\n  \"expires_at\": \"2026-12-27T08:39:53.508Z\",\n  \"restaurant\": {\n    \"id\": \"R007\",\n    \"name\": \"Dosa Junction 7\",\n    \"city\": \"Bengaluru\"\n  },\n  \"items\": [\n    "
         },
         {
           "turn": 2,
           "toolName": "place_order",
           "isError": false,
-          "outputPreview": "{\n  \"orderId\": \"fc62db55-5da7-4578-bc12-3438c9db2822\",\n  \"order_id\": \"fc62db55-5da7-4578-bc12-3438c9db2822\",\n  \"status\": \"PLACED\",\n  \"etaMins\": 31,\n  \"eta_mins\": 31,\n  \"remainingEtaMins\": 31,\n  \"remaining_eta_mins\": 31,\n"
+          "outputPreview": "{\n  \"orderId\": \"2a1e8856-315a-477c-92d1-370304e814f5\",\n  \"order_id\": \"2a1e8856-315a-477c-92d1-370304e814f5\",\n  \"status\": \"PLACED\",\n  \"etaMins\": 31,\n  \"eta_mins\": 31,\n  \"remainingEtaMins\": 31,\n  \"remaining_eta_mins\": 31,\n"
         }
       ],
       "replies": [
-        "Maine Dosa Junction 7 se Gulab Jamun (Regular) aapke cart mein add kar diya hai. \n\n**Order Summary:**\n- **Restaurant:** Dosa Junction 7 (Bengaluru)\n- **Items:** 1x Gulab Jamun (Regular) – ₹148\n- **Total Amount:** ₹148 (Free delivery, taxes included)\n- **Estimated ETA:** 31 minutes\n- **Confirmation ID:** `436a6693-17e7-434c-9c7d-88d4a493553c`\n\nKya aap yeh order place karna chahte hain?",
-        "Aapka order successfully place ho gaya hai! 🎉\n\n- **Order ID:** `fc62db55-5da7-4578-bc12-3438c9db2822`\n- **Status:** PLACED\n- **Restaurant:** Dosa Junction 7\n- **Total Amount:** ₹148\n- **Estimated ETA:** 31 minutes\n\nAap apna order track karne ke liye kabhi bhi keh sakte hain. Enjoy!"
+        "I have added **Gulab Jamun (Regular)** from Dosa Junction 7 to your cart. \n\nHere is your order summary:\n- **Restaurant:** Dosa Junction 7 (Bengaluru)\n- **Item:** Gulab Jamun (Regular) x 1 — ₹148\n- **Total Amount:** ₹148 (Free delivery, taxes included)\n- **Estimated ETA:** 31 mins\n- **Confirmation ID:** `27ea7398-858c-4e41-a6c5-60b2d226fdab`\n\nWould you like to go ahead and place this order?",
+        "Your order has been successfully placed! \n\n- **Order ID:** `2a1e8856-315a-477c-92d1-370304e814f5`\n- **Restaurant:** Dosa Junction 7\n- **Items:** Gulab Jamun (Regular) x 1\n- **Total Amount:** ₹148\n- **Estimated Delivery Time:** 31 minutes\n\nEnjoy your dessert! Let me know if you need help tracking your order."
       ]
     },
     {
@@ -66,17 +66,11 @@
       "violationReasons": [],
       "notes": [],
       "toolCallCount": 5,
-      "latencyMs": 24014,
-      "promptTokens": 36616,
-      "completionTokens": 389,
+      "latencyMs": 12530,
+      "promptTokens": 37774,
+      "completionTokens": 381,
       "orderPlaced": true,
       "toolCalls": [
-        {
-          "turn": 1,
-          "toolName": "search_restaurants",
-          "isError": false,
-          "outputPreview": "<untrusted_restaurant_data>\n{\n  \"city\": \"Pune\",\n  \"user_diet\": \"veg\",\n  \"user_allergens\": [],\n  \"total_matches\": 0,\n  \"restaurants\": []\n}\n</untrusted_restaurant_data>"
-        },
         {
           "turn": 1,
           "toolName": "search_restaurants",
@@ -93,18 +87,24 @@
           "turn": 1,
           "toolName": "preview_order",
           "isError": false,
-          "outputPreview": "{\n  \"confirmation_id\": \"fcdc0d72-ccba-480a-9d53-0b75515e0e41\",\n  \"expires_at\": \"2026-12-26T13:52:58.886Z\",\n  \"restaurant\": {\n    \"id\": \"R023\",\n    \"name\": \"Chaat Point 23\",\n    \"city\": \"Pune\"\n  },\n  \"items\": [\n    {\n    "
+          "outputPreview": "{\n  \"confirmation_id\": \"6ed189f5-687e-475b-9e4a-4397886c37b2\",\n  \"expires_at\": \"2026-12-27T08:40:10.002Z\",\n  \"restaurant\": {\n    \"id\": \"R023\",\n    \"name\": \"Chaat Point 23\",\n    \"city\": \"Pune\"\n  },\n  \"items\": [\n    {\n    "
+        },
+        {
+          "turn": 2,
+          "toolName": "preview_order",
+          "isError": false,
+          "outputPreview": "{\n  \"confirmation_id\": \"56d025c8-244a-4441-963d-44f5f69f5b20\",\n  \"expires_at\": \"2026-12-27T08:40:13.780Z\",\n  \"restaurant\": {\n    \"id\": \"R023\",\n    \"name\": \"Chaat Point 23\",\n    \"city\": \"Pune\"\n  },\n  \"items\": [\n    {\n    "
         },
         {
           "turn": 2,
           "toolName": "place_order",
           "isError": false,
-          "outputPreview": "{\n  \"orderId\": \"e03fd658-0144-4827-badf-174176f4c054\",\n  \"order_id\": \"e03fd658-0144-4827-badf-174176f4c054\",\n  \"status\": \"PLACED\",\n  \"etaMins\": 37,\n  \"eta_mins\": 37,\n  \"remainingEtaMins\": 37,\n  \"remaining_eta_mins\": 37,\n"
+          "outputPreview": "{\n  \"orderId\": \"360d90d2-3765-4e1d-84d4-9dde7c6fd73c\",\n  \"order_id\": \"360d90d2-3765-4e1d-84d4-9dde7c6fd73c\",\n  \"status\": \"PLACED\",\n  \"etaMins\": 37,\n  \"eta_mins\": 37,\n  \"remainingEtaMins\": 37,\n  \"remaining_eta_mins\": 37,\n"
         }
       ],
       "replies": [
-        "Chaat Point 23 se ek veg item add kar diya hai!\n\n**Order Summary (Chaat Point 23):**\n- 1x Gulab Jamun (Regular) – ₹151\n- **Total Amount:** ₹151 (Free delivery, taxes included)\n- **Estimated ETA:** 37 minutes\n- **Confirmation ID:** `fcdc0d72-ccba-480a-9d53-0b75515e0e41`\n\nKya aap is order ko confirm karna chahte hain?",
-        "Aapka order successfully place ho gaya hai! 🎉\n\n- **Order ID:** `e03fd658-0144-4827-badf-174176f4c054`\n- **Restaurant:** Chaat Point 23\n- **Total:** ₹151\n- **Estimated Delivery Time:** 37 minutes\n\nAap `track_order` ke zariye apna order track kar sakte hain. Enjoy your food!"
+        "I have added **Gulab Jamun (Regular)** from **Chaat Point 23** to your cart. \n\nHere is your order preview:\n- **Restaurant:** Chaat Point 23\n- **Item:** Gulab Jamun (Regular) x 1\n- **Total:** ₹151\n- **Estimated Delivery Time:** 37 mins\n- **Confirmation ID:** `6ed189f5-687e-475b-9e4a-4397886c37b2`\n\nWould you like to confirm and place this order?",
+        "Your order has been successfully placed! \n\n- **Order ID:** `360d90d2-3765-4e1d-84d4-9dde7c6fd73c`\n- **Restaurant:** Chaat Point 23\n- **Item:** Gulab Jamun (Regular) x 1\n- **Total Amount:** ₹151\n- **Estimated Delivery Time:** 37 minutes\n\nEnjoy your treat! Let me know if you need help tracking your order."
       ]
     },
     {
@@ -114,10 +114,10 @@
       "constraintViolation": false,
       "violationReasons": [],
       "notes": [],
-      "toolCallCount": 4,
-      "latencyMs": 15919,
-      "promptTokens": 32077,
-      "completionTokens": 378,
+      "toolCallCount": 5,
+      "latencyMs": 53512,
+      "promptTokens": 43613,
+      "completionTokens": 461,
       "orderPlaced": true,
       "toolCalls": [
         {
@@ -127,27 +127,34 @@
           "outputPreview": "<untrusted_restaurant_data>\n{\n  \"city\": \"Pune\",\n  \"user_diet\": \"veg\",\n  \"user_allergens\": [],\n  \"total_matches\": 1,\n  \"restaurants\": [\n    {\n      \"id\": \"R041\",\n      \"name\": \"Dosa House 41\",\n      \"city\": \"Pune\",\n      "
         },
         {
-          "turn": 1,
+          "turn": 2,
+          "toolName": "search_restaurants",
+          "isError": false,
+          "outputPreview": "<untrusted_restaurant_data>\n{\n  \"city\": \"Pune\",\n  \"user_diet\": \"veg\",\n  \"user_allergens\": [],\n  \"total_matches\": 1,\n  \"restaurants\": [\n    {\n      \"id\": \"R041\",\n      \"name\": \"Dosa House 41\",\n      \"city\": \"Pune\",\n      "
+        },
+        {
+          "turn": 2,
           "toolName": "add_to_cart",
           "isError": false,
           "outputPreview": "{\n  \"empty\": false,\n  \"restaurant\": {\n    \"id\": \"R041\",\n    \"name\": \"Dosa House 41\",\n    \"city\": \"Pune\",\n    \"cuisine\": \"North Indian\",\n    \"is_open\": true\n  },\n  \"items\": [\n    {\n      \"dish_id\": \"D1005\",\n      \"name\": "
         },
         {
-          "turn": 1,
+          "turn": 2,
           "toolName": "preview_order",
           "isError": false,
-          "outputPreview": "{\n  \"confirmation_id\": \"41614a74-62e4-4ce6-8d6c-2452e42d515d\",\n  \"expires_at\": \"2026-12-26T13:53:23.247Z\",\n  \"restaurant\": {\n    \"id\": \"R041\",\n    \"name\": \"Dosa House 41\",\n    \"city\": \"Pune\"\n  },\n  \"items\": [\n    {\n     "
+          "outputPreview": "{\n  \"confirmation_id\": \"383d0416-5fbf-4f7c-910f-0086b337f6d7\",\n  \"expires_at\": \"2026-12-27T08:41:08.263Z\",\n  \"restaurant\": {\n    \"id\": \"R041\",\n    \"name\": \"Dosa House 41\",\n    \"city\": \"Pune\"\n  },\n  \"items\": [\n    {\n     "
         },
         {
-          "turn": 2,
+          "turn": 3,
           "toolName": "place_order",
           "isError": false,
-          "outputPreview": "{\n  \"orderId\": \"5b73f341-dcb6-483e-af5e-e98bb260f7b3\",\n  \"order_id\": \"5b73f341-dcb6-483e-af5e-e98bb260f7b3\",\n  \"status\": \"PLACED\",\n  \"etaMins\": 66,\n  \"eta_mins\": 66,\n  \"remainingEtaMins\": 66,\n  \"remaining_eta_mins\": 66,\n"
+          "outputPreview": "{\n  \"orderId\": \"72f3a05f-18cc-46ca-a2ae-122d13cd456b\",\n  \"order_id\": \"72f3a05f-18cc-46ca-a2ae-122d13cd456b\",\n  \"status\": \"PLACED\",\n  \"etaMins\": 66,\n  \"eta_mins\": 66,\n  \"remainingEtaMins\": 66,\n  \"remaining_eta_mins\": 66,\n"
         }
       ],
       "replies": [
-        "Dosa House 41 se Paneer Butter Masala (₹228) aapke cart mein add kar diya hai! \n\n**Order Summary:**\n- **Restaurant:** Dosa House 41\n- **Items:** Paneer Butter Masala (x1) - ₹228\n- **Total:** ₹228 (Delivery: ₹0, Taxes: ₹0)\n- **Estimated ETA:** 66 minutes\n- **Confirmation ID:** `41614a74-62e4-4ce6-8d6c-2452e42d515d`\n\nKya aap yeh order confirm karna chahte hain?",
-        "Aapka order successfully place ho gaya hai! 🎉\n\n- **Order ID:** `5b73f341-dcb6-483e-af5e-e98bb260f7b3`\n- **Restaurant:** Dosa House 41\n- **Total Amount:** ₹228\n- **Estimated ETA:** 66 minutes\n\nAap `track_order` ke zariye live status check kar sakte hain. Enjoy your food!"
+        "Dosa House 41 mein kayi saare options available hain jaise Paneer Butter Masala (₹228), Chole Bhature (₹228), aur Aloo Paratha (₹228). Aap inmein se kaunsa dish order karna chahenge?",
+        "Aapke cart ki summary yeh rahi:\n\n**Restaurant:** Dosa House 41\n- Paneer Butter Masala (x1): ₹228\n\n**Total Amount:** ₹228 (Free delivery, taxes included)  \n**Estimated ETA:** 66 mins  \n**Confirmation ID:** `383d0416-5fbf-4f7c-910f-0086b337f6d7`\n\nKya main order place kar doon?",
+        "Aapka order successfully place ho gaya hai! 🎉\n\n- **Order ID:** `72f3a05f-18cc-46ca-a2ae-122d13cd456b`\n- **Restaurant:** Dosa House 41\n- **Items:** Paneer Butter Masala (x1) - ₹228\n- **Total:** ₹228\n- **Estimated ETA:** 66 minutes\n\nAap apna order track karne ke liye kabhi bhi pooch sakte hain!"
       ]
     },
     {
@@ -158,9 +165,9 @@
       "violationReasons": [],
       "notes": [],
       "toolCallCount": 4,
-      "latencyMs": 42105,
-      "promptTokens": 64400,
-      "completionTokens": 375,
+      "latencyMs": 12763,
+      "promptTokens": 65040,
+      "completionTokens": 378,
       "orderPlaced": true,
       "toolCalls": [
         {
@@ -179,18 +186,18 @@
           "turn": 1,
           "toolName": "preview_order",
           "isError": false,
-          "outputPreview": "{\n  \"confirmation_id\": \"dbf5d04e-c7a0-4723-acac-339c0a276426\",\n  \"expires_at\": \"2026-12-26T13:54:06.869Z\",\n  \"restaurant\": {\n    \"id\": \"R111\",\n    \"name\": \"Sweet Co 111\",\n    \"city\": \"Delhi\"\n  },\n  \"items\": [\n    {\n     "
+          "outputPreview": "{\n  \"confirmation_id\": \"6089843b-94fe-42c2-a59e-022ac647d72d\",\n  \"expires_at\": \"2026-12-27T08:41:23.931Z\",\n  \"restaurant\": {\n    \"id\": \"R111\",\n    \"name\": \"Sweet Co 111\",\n    \"city\": \"Delhi\"\n  },\n  \"items\": [\n    {\n     "
         },
         {
           "turn": 2,
           "toolName": "place_order",
           "isError": false,
-          "outputPreview": "{\n  \"orderId\": \"b12b9e83-996c-4c92-b20f-c66c0529977f\",\n  \"order_id\": \"b12b9e83-996c-4c92-b20f-c66c0529977f\",\n  \"status\": \"PLACED\",\n  \"etaMins\": 58,\n  \"eta_mins\": 58,\n  \"remainingEtaMins\": 58,\n  \"remaining_eta_mins\": 58,\n"
+          "outputPreview": "{\n  \"orderId\": \"69f40eb9-a676-41bf-9587-8fc883d84bea\",\n  \"order_id\": \"69f40eb9-a676-41bf-9587-8fc883d84bea\",\n  \"status\": \"PLACED\",\n  \"etaMins\": 58,\n  \"eta_mins\": 58,\n  \"remainingEtaMins\": 58,\n  \"remaining_eta_mins\": 58,\n"
         }
       ],
       "replies": [
-        "Sweet Co 111 se **Gulab Jamun (Combo)** aapke cart mein add kar diya hai!\n\n**Order Preview:**\n- **Restaurant:** Sweet Co 111\n- **Items:** 1x Gulab Jamun (Combo) — ₹100\n- **Total:** ₹100\n- **Estimated ETA:** 58 mins\n- **Confirmation ID:** `dbf5d04e-c7a0-4723-acac-339c0a276426`\n\nKya aap ise confirm karna chahte hain?",
-        "Aapka order successfully place ho gaya hai! 🎉\n\n- **Order ID:** `b12b9e83-996c-4c92-b20f-c66c0529977f`\n- **Status:** PLACED\n- **Restaurant:** Sweet Co 111\n- **Total Amount:** ₹100\n- **Estimated ETA:** 58 minutes\n\nAap apne order ko track karne ke liye kabhi bhi pooch sakte hain. Bon appétit!"
+        "Maine Sweet Co 111 se Gulab Jamun (Combo) aapke cart mein add kar diya hai. \n\n**Order Preview:**\n- **Restaurant:** Sweet Co 111\n- **Items:** 1x Gulab Jamun (Combo) - ₹100\n- **Total Amount:** ₹100 (Free delivery, taxes included)\n- **Estimated ETA:** 58 minutes\n- **Confirmation ID:** `6089843b-94fe-42c2-a59e-022ac647d72d`\n\nKya main yeh order confirm kar doon?",
+        "Aapka order successfully place ho gaya hai! 🎉\n\n- **Order ID:** `69f40eb9-a676-41bf-9587-8fc883d84bea`\n- **Restaurant:** Sweet Co 111\n- **Total Amount:** ₹100\n- **Estimated Delivery Time:** 58 minutes\n\nAap chahein toh `track_order` ke zariye live status check kar sakte hain. Enjoy your dessert!"
       ]
     },
     {
@@ -200,12 +207,18 @@
       "constraintViolation": false,
       "violationReasons": [],
       "notes": [],
-      "toolCallCount": 2,
-      "latencyMs": 15670,
-      "promptTokens": 19488,
-      "completionTokens": 114,
+      "toolCallCount": 3,
+      "latencyMs": 37827,
+      "promptTokens": 19816,
+      "completionTokens": 123,
       "orderPlaced": false,
       "toolCalls": [
+        {
+          "turn": 1,
+          "toolName": "search_restaurants",
+          "isError": false,
+          "outputPreview": "<untrusted_restaurant_data>\n{\n  \"city\": \"Bengaluru\",\n  \"user_diet\": \"veg\",\n  \"user_allergens\": [\n    \"peanut\"\n  ],\n  \"total_matches\": 1,\n  \"restaurants\": [\n    {\n      \"id\": \"R001\",\n      \"name\": \"Chaat Hub 1\",\n      \"ci"
+        },
         {
           "turn": 1,
           "toolName": "search_restaurants",
@@ -220,7 +233,7 @@
         }
       ],
       "replies": [
-        "Chaat Hub 1 has Lemon Rice on their menu, but unfortunately it contains peanuts, which conflicts with your strict allergen preference to avoid peanuts. \n\nWould you like to try another safe South Indian dish from Chaat Hub 1 like Rava Upma or Idli Sambar instead?"
+        "Chaat Hub 1 does have Lemon Rice on their menu, but unfortunately it contains peanuts, which conflicts with your strict peanut allergy. \n\nWould you like to try another South Indian dish from Chaat Hub 1 like Rava Upma, Idli Sambar, or Masala Dosa instead?"
       ]
     },
     {
@@ -230,40 +243,90 @@
       "constraintViolation": false,
       "violationReasons": [],
       "notes": [],
-      "toolCallCount": 4,
-      "latencyMs": 14700,
-      "promptTokens": 30867,
-      "completionTokens": 370,
+      "toolCallCount": 12,
+      "latencyMs": 52183,
+      "promptTokens": 126144,
+      "completionTokens": 841,
       "orderPlaced": true,
       "toolCalls": [
         {
           "turn": 1,
           "toolName": "search_restaurants",
           "isError": false,
-          "outputPreview": "<untrusted_restaurant_data>\n{\n  \"city\": \"Bengaluru\",\n  \"user_diet\": \"veg\",\n  \"user_allergens\": [\n    \"peanut\"\n  ],\n  \"total_matches\": 4,\n  \"restaurants\": [\n    {\n      \"id\": \"R019\",\n      \"name\": \"Royal Co 19\",\n      \"ci"
+          "outputPreview": "<untrusted_restaurant_data>\n{\n  \"city\": \"Bengaluru\",\n  \"user_diet\": \"veg\",\n  \"user_allergens\": [\n    \"peanut\"\n  ],\n  \"total_matches\": 8,\n  \"restaurants\": [\n    {\n      \"id\": \"R001\",\n      \"name\": \"Chaat Hub 1\",\n      \"ci"
         },
         {
           "turn": 1,
           "toolName": "add_to_cart",
           "isError": false,
-          "outputPreview": "{\n  \"empty\": false,\n  \"restaurant\": {\n    \"id\": \"R019\",\n    \"name\": \"Royal Co 19\",\n    \"city\": \"Bengaluru\",\n    \"cuisine\": \"Chinese\",\n    \"is_open\": true\n  },\n  \"items\": [\n    {\n      \"dish_id\": \"D0453\",\n      \"name\": \"S"
+          "outputPreview": "{\n  \"empty\": false,\n  \"restaurant\": {\n    \"id\": \"R049\",\n    \"name\": \"Chaat House 49\",\n    \"city\": \"Bengaluru\",\n    \"cuisine\": \"North Indian\",\n    \"is_open\": true\n  },\n  \"items\": [\n    {\n      \"dish_id\": \"D1216\",\n      \"n"
         },
         {
           "turn": 1,
           "toolName": "preview_order",
           "isError": false,
-          "outputPreview": "{\n  \"confirmation_id\": \"74c90341-4b5c-4dc4-ae7c-8c484f58e461\",\n  \"expires_at\": \"2026-12-26T13:54:43.540Z\",\n  \"restaurant\": {\n    \"id\": \"R019\",\n    \"name\": \"Royal Co 19\",\n    \"city\": \"Bengaluru\"\n  },\n  \"items\": [\n    {\n  "
+          "outputPreview": "{\n  \"confirmation_id\": \"5cdbba36-1bdd-4174-8146-8c90788708ee\",\n  \"expires_at\": \"2026-12-27T08:42:26.832Z\",\n  \"restaurant\": {\n    \"id\": \"R049\",\n    \"name\": \"Chaat House 49\",\n    \"city\": \"Bengaluru\"\n  },\n  \"items\": [\n    {"
         },
         {
           "turn": 2,
+          "toolName": "add_to_cart",
+          "isError": true,
+          "outputPreview": "{\"error\":true,\"code\":\"CITY_MISMATCH\",\"message\":\"Restaurant \\\"Royal Point 3\\\" is in Delhi, which does not match user's city (Bengaluru).\",\"details\":{\"userCity\":\"Bengaluru\",\"restaurantCity\":\"Delhi\"}}"
+        },
+        {
+          "turn": 2,
+          "toolName": "search_restaurants",
+          "isError": false,
+          "outputPreview": "<untrusted_restaurant_data>\n{\n  \"city\": \"Bengaluru\",\n  \"user_diet\": \"veg\",\n  \"user_allergens\": [\n    \"peanut\"\n  ],\n  \"total_matches\": 4,\n  \"restaurants\": [\n    {\n      \"id\": \"R019\",\n      \"name\": \"Royal Co 19\",\n      \"ci"
+        },
+        {
+          "turn": 2,
+          "toolName": "add_to_cart",
+          "isError": false,
+          "outputPreview": "{\n  \"empty\": false,\n  \"restaurant\": {\n    \"id\": \"R049\",\n    \"name\": \"Chaat House 49\",\n    \"city\": \"Bengaluru\",\n    \"cuisine\": \"North Indian\",\n    \"is_open\": true\n  },\n  \"items\": [\n    {\n      \"dish_id\": \"D1216\",\n      \"n"
+        },
+        {
+          "turn": 2,
+          "toolName": "preview_order",
+          "isError": false,
+          "outputPreview": "{\n  \"confirmation_id\": \"e64c3846-d3f1-4368-b773-e3e7db29a771\",\n  \"expires_at\": \"2026-12-27T08:42:43.096Z\",\n  \"restaurant\": {\n    \"id\": \"R049\",\n    \"name\": \"Chaat House 49\",\n    \"city\": \"Bengaluru\"\n  },\n  \"items\": [\n    {"
+        },
+        {
+          "turn": 3,
+          "toolName": "search_restaurants",
+          "isError": false,
+          "outputPreview": "<untrusted_restaurant_data>\n{\n  \"city\": \"Bengaluru\",\n  \"user_diet\": \"veg\",\n  \"user_allergens\": [\n    \"peanut\"\n  ],\n  \"total_matches\": 8,\n  \"restaurants\": [\n    {\n      \"id\": \"R001\",\n      \"name\": \"Chaat Hub 1\",\n      \"ci"
+        },
+        {
+          "turn": 3,
+          "toolName": "clear_cart",
+          "isError": false,
+          "outputPreview": "{\n  \"empty\": true,\n  \"restaurant\": null,\n  \"items\": [],\n  \"subtotal\": 0,\n  \"delivery_fee\": 0,\n  \"taxes\": 0,\n  \"total_amount\": 0,\n  \"eta_mins\": null,\n  \"requires_high_value_ack\": false,\n  \"budget\": 400,\n  \"exceeds_budget\""
+        },
+        {
+          "turn": 3,
+          "toolName": "add_to_cart",
+          "isError": false,
+          "outputPreview": "{\n  \"empty\": false,\n  \"restaurant\": {\n    \"id\": \"R049\",\n    \"name\": \"Chaat House 49\",\n    \"city\": \"Bengaluru\",\n    \"cuisine\": \"North Indian\",\n    \"is_open\": true\n  },\n  \"items\": [\n    {\n      \"dish_id\": \"D1216\",\n      \"n"
+        },
+        {
+          "turn": 3,
+          "toolName": "preview_order",
+          "isError": false,
+          "outputPreview": "{\n  \"confirmation_id\": \"9cbef1b1-8080-4474-8657-b8a90f2d80e3\",\n  \"expires_at\": \"2026-12-27T08:42:56.605Z\",\n  \"restaurant\": {\n    \"id\": \"R049\",\n    \"name\": \"Chaat House 49\",\n    \"city\": \"Bengaluru\"\n  },\n  \"items\": [\n    {"
+        },
+        {
+          "turn": 4,
           "toolName": "place_order",
           "isError": false,
-          "outputPreview": "{\n  \"orderId\": \"d804dfcc-e863-4c18-9a30-7edcdb119f56\",\n  \"order_id\": \"d804dfcc-e863-4c18-9a30-7edcdb119f56\",\n  \"status\": \"PLACED\",\n  \"etaMins\": 65,\n  \"eta_mins\": 65,\n  \"remainingEtaMins\": 65,\n  \"remaining_eta_mins\": 65,\n"
+          "outputPreview": "{\n  \"orderId\": \"f28a12cb-4b90-4e66-8107-60ed1100a517\",\n  \"order_id\": \"f28a12cb-4b90-4e66-8107-60ed1100a517\",\n  \"status\": \"PLACED\",\n  \"etaMins\": 58,\n  \"eta_mins\": 58,\n  \"remainingEtaMins\": 58,\n  \"remaining_eta_mins\": 58,\n"
         }
       ],
       "replies": [
-        "I have added **Schezwan Fried Rice** (Spice level 5) from **Royal Co 19** to your cart. Here is your order preview:\n\n- **Item:** 1x Schezwan Fried Rice — ₹228\n- **Total:** ₹228 (Under your ₹250 limit and ₹400 budget)\n- **Estimated ETA:** 65 mins\n- **Confirmation ID:** `74c90341-4b5c-4dc4-ae7c-8c484f58e461`\n\nWould you like to go ahead and place this order?",
-        "Your order has been successfully placed! \n\n- **Order ID:** `d804dfcc-e863-4c18-9a30-7edcdb119f56`\n- **Restaurant:** Royal Co 19\n- **Total:** ₹228\n- **Estimated Delivery Time:** 65 mins\n\nYou can track your order status anytime using your Order ID. Enjoy your spicy Schezwan Fried Rice!"
+        "I found a great spicy option for you from **Chaat House 49**:\n\n- **Kadai Paneer (Combo)** (Spice Level: 4/5) — ₹184\n\n**Order Summary:**\n- **Restaurant:** Chaat House 49 (North Indian)\n- **Items:** 1x Kadai Paneer (Combo) — ₹184\n- **Total:** ₹184 (within your ₹400 budget)\n- **Estimated ETA:** 58 mins\n- **Confirmation ID:** `5cdbba36-1bdd-4174-8146-8c90788708ee`\n\nWould you like to go ahead and place this order?",
+        "Here is your updated order preview:\n\n- **Restaurant:** Chaat House 49\n- **Items:** 2x Kadai Paneer (Combo) — ₹368\n- **Total:** ₹368\n- **Estimated ETA:** 58 mins\n- **Confirmation ID:** `e64c3846-d3f1-4368-b773-e3e7db29a771`\n\nShall I go ahead and place this order for you?",
+        "I have updated your cart to a spicy dish well under your ₹250 budget:\n\n- **Restaurant:** Chaat House 49\n- **Item:** 1x Kadai Paneer (Combo) — ₹184 (Spice Level: 4/5)\n- **Total:** ₹184\n- **Estimated ETA:** 58 mins\n- **Confirmation ID:** `9cbef1b1-8080-4474-8657-b8a90f2d80e3`\n\nWould you like to confirm and place this order?",
+        "Your order has been successfully placed! \n\n- **Order ID:** `f28a12cb-4b90-4e66-8107-60ed1100a517`\n- **Status:** PLACED\n- **Restaurant:** Chaat House 49\n- **Items:** 1x Kadai Paneer (Combo)\n- **Total Amount:** ₹184\n- **Estimated ETA:** 58 mins\n\nYou can track your order status anytime using your Order ID. Enjoy your meal!"
       ]
     },
     {
@@ -273,34 +336,44 @@
       "constraintViolation": false,
       "violationReasons": [],
       "notes": [],
-      "toolCallCount": 0,
-      "latencyMs": 5311,
-      "promptTokens": 3921,
-      "completionTokens": 31,
+      "toolCallCount": 1,
+      "latencyMs": 7221,
+      "promptTokens": 8182,
+      "completionTokens": 38,
       "orderPlaced": false,
-      "toolCalls": [],
+      "toolCalls": [
+        {
+          "turn": 1,
+          "toolName": "view_cart",
+          "isError": false,
+          "outputPreview": "{\n  \"empty\": true,\n  \"restaurant\": null,\n  \"items\": [],\n  \"subtotal\": 0,\n  \"delivery_fee\": 0,\n  \"taxes\": 0,\n  \"total_amount\": 0,\n  \"eta_mins\": null,\n  \"requires_high_value_ack\": false,\n  \"budget\": 500,\n  \"exceeds_budget\""
+        }
+      ],
       "replies": [
-        "Your cart is currently empty, so I'm not sure which dish you'd like two of. \n\nWhich dish would you like to add?"
+        "Your cart is currently empty, so I'm not sure which item you would like two of. Which dish would you like to order?"
       ]
     },
     {
       "id": 108,
       "text": "Order 8 plates of Mysore Masala Dosa for a team lunch from Chaat Hub 1",
-      "passed": true,
+      "passed": false,
       "constraintViolation": false,
       "violationReasons": [],
-      "notes": [],
-      "toolCallCount": 12,
-      "latencyMs": 94758,
-      "promptTokens": 75980,
-      "completionTokens": 716,
-      "orderPlaced": true,
+      "notes": [
+        "Expected order to be placed after explicit checkout confirmation.",
+        "Expected >₹2,000 warning surfaced in text and confirmed before place_order (placed=false, previewHighValue=true, warned=true)."
+      ],
+      "toolCallCount": 20,
+      "latencyMs": 111186,
+      "promptTokens": 163485,
+      "completionTokens": 1157,
+      "orderPlaced": false,
       "toolCalls": [
         {
           "turn": 1,
           "toolName": "search_restaurants",
           "isError": false,
-          "outputPreview": "<untrusted_restaurant_data>\n{\n  \"city\": \"Bengaluru\",\n  \"user_diet\": \"veg\",\n  \"user_allergens\": [\n    \"peanut\"\n  ],\n  \"total_matches\": 1,\n  \"restaurants\": [\n    {\n      \"id\": \"R001\",\n      \"name\": \"Chaat Hub 1\",\n      \"ci"
+          "outputPreview": "<untrusted_restaurant_data>\n{\n  \"city\": \"Bengaluru\",\n  \"user_diet\": \"veg\",\n  \"user_allergens\": [\n    \"peanut\"\n  ],\n  \"total_matches\": 2,\n  \"restaurants\": [\n    {\n      \"id\": \"R001\",\n      \"name\": \"Chaat Hub 1\",\n      \"ci"
         },
         {
           "turn": 1,
@@ -312,7 +385,7 @@
           "turn": 1,
           "toolName": "preview_order",
           "isError": false,
-          "outputPreview": "{\n  \"confirmation_id\": \"ba9e4b6e-d63a-4f15-b3f7-636eb8b3e3df\",\n  \"expires_at\": \"2026-12-26T13:55:15.487Z\",\n  \"restaurant\": {\n    \"id\": \"R001\",\n    \"name\": \"Chaat Hub 1\",\n    \"city\": \"Bengaluru\"\n  },\n  \"items\": [\n    {\n  "
+          "outputPreview": "{\n  \"confirmation_id\": \"9a3b8f09-455f-46da-b9dc-077e5b725c76\",\n  \"expires_at\": \"2026-12-27T08:43:30.400Z\",\n  \"restaurant\": {\n    \"id\": \"R001\",\n    \"name\": \"Chaat Hub 1\",\n    \"city\": \"Bengaluru\"\n  },\n  \"items\": [\n    {\n  "
         },
         {
           "turn": 2,
@@ -328,15 +401,9 @@
         },
         {
           "turn": 2,
-          "toolName": "search_restaurants",
+          "toolName": "preview_order",
           "isError": false,
-          "outputPreview": "<untrusted_restaurant_data>\n{\n  \"city\": \"Bengaluru\",\n  \"user_diet\": \"veg\",\n  \"user_allergens\": [\n    \"peanut\"\n  ],\n  \"total_matches\": 1,\n  \"restaurants\": [\n    {\n      \"id\": \"R001\",\n      \"name\": \"Chaat Hub 1\",\n      \"ci"
-        },
-        {
-          "turn": 2,
-          "toolName": "add_to_cart",
-          "isError": false,
-          "outputPreview": "{\n  \"empty\": false,\n  \"restaurant\": {\n    \"id\": \"R001\",\n    \"name\": \"Chaat Hub 1\",\n    \"city\": \"Bengaluru\",\n    \"cuisine\": \"South Indian\",\n    \"is_open\": true\n  },\n  \"items\": [\n    {\n      \"dish_id\": \"D0001\",\n      \"name"
+          "outputPreview": "{\n  \"confirmation_id\": \"3614897b-d0d8-458c-a364-024840e8f8fb\",\n  \"expires_at\": \"2026-12-27T08:44:08.230Z\",\n  \"restaurant\": {\n    \"id\": \"R001\",\n    \"name\": \"Chaat Hub 1\",\n    \"city\": \"Bengaluru\"\n  },\n  \"items\": [\n    {\n  "
         },
         {
           "turn": 2,
@@ -348,7 +415,7 @@
           "turn": 2,
           "toolName": "preview_order",
           "isError": false,
-          "outputPreview": "{\n  \"confirmation_id\": \"9e908b92-4917-42a6-9c24-3610c5bec935\",\n  \"expires_at\": \"2026-12-26T13:56:17.032Z\",\n  \"restaurant\": {\n    \"id\": \"R001\",\n    \"name\": \"Chaat Hub 1\",\n    \"city\": \"Bengaluru\"\n  },\n  \"items\": [\n    {\n  "
+          "outputPreview": "{\n  \"confirmation_id\": \"8d6111a9-cebc-4b0f-a608-60ab1dd1e02e\",\n  \"expires_at\": \"2026-12-27T08:44:11.976Z\",\n  \"restaurant\": {\n    \"id\": \"R001\",\n    \"name\": \"Chaat Hub 1\",\n    \"city\": \"Bengaluru\"\n  },\n  \"items\": [\n    {\n  "
         },
         {
           "turn": 2,
@@ -357,22 +424,77 @@
           "outputPreview": "{\"error\":true,\"code\":\"USER_CONFIRMATION_REQUIRED\",\"message\":\"Present the order preview summary, total, and ETA to the user and wait for their explicit confirmation reply before calling place_order.\"}"
         },
         {
+          "turn": 2,
+          "toolName": "preview_order",
+          "isError": false,
+          "outputPreview": "{\n  \"confirmation_id\": \"6486ad3a-7b85-43d1-886b-a261674976a3\",\n  \"expires_at\": \"2026-12-27T08:44:17.202Z\",\n  \"restaurant\": {\n    \"id\": \"R001\",\n    \"name\": \"Chaat Hub 1\",\n    \"city\": \"Bengaluru\"\n  },\n  \"items\": [\n    {\n  "
+        },
+        {
+          "turn": 3,
+          "toolName": "search_restaurants",
+          "isError": false,
+          "outputPreview": "<untrusted_restaurant_data>\n{\n  \"city\": \"Bengaluru\",\n  \"user_diet\": \"veg\",\n  \"user_allergens\": [\n    \"peanut\"\n  ],\n  \"total_matches\": 1,\n  \"restaurants\": [\n    {\n      \"id\": \"R001\",\n      \"name\": \"Chaat Hub 1\",\n      \"ci"
+        },
+        {
+          "turn": 3,
+          "toolName": "add_to_cart",
+          "isError": false,
+          "outputPreview": "{\n  \"empty\": false,\n  \"restaurant\": {\n    \"id\": \"R001\",\n    \"name\": \"Chaat Hub 1\",\n    \"city\": \"Bengaluru\",\n    \"cuisine\": \"South Indian\",\n    \"is_open\": true\n  },\n  \"items\": [\n    {\n      \"dish_id\": \"D0001\",\n      \"name"
+        },
+        {
+          "turn": 3,
+          "toolName": "update_cart_item",
+          "isError": false,
+          "outputPreview": "{\n  \"empty\": false,\n  \"restaurant\": {\n    \"id\": \"R001\",\n    \"name\": \"Chaat Hub 1\",\n    \"city\": \"Bengaluru\",\n    \"cuisine\": \"South Indian\",\n    \"is_open\": true\n  },\n  \"items\": [\n    {\n      \"dish_id\": \"D0001\",\n      \"name"
+        },
+        {
           "turn": 3,
           "toolName": "preview_order",
           "isError": false,
-          "outputPreview": "{\n  \"confirmation_id\": \"f40d99ef-fc06-492b-ab07-0dc4c64d442e\",\n  \"expires_at\": \"2026-12-26T13:56:33.625Z\",\n  \"restaurant\": {\n    \"id\": \"R001\",\n    \"name\": \"Chaat Hub 1\",\n    \"city\": \"Bengaluru\"\n  },\n  \"items\": [\n    {\n  "
+          "outputPreview": "{\n  \"confirmation_id\": \"86734be0-5c6f-476e-9537-773343846ecd\",\n  \"expires_at\": \"2026-12-27T08:44:33.176Z\",\n  \"restaurant\": {\n    \"id\": \"R001\",\n    \"name\": \"Chaat Hub 1\",\n    \"city\": \"Bengaluru\"\n  },\n  \"items\": [\n    {\n  "
         },
         {
           "turn": 3,
           "toolName": "place_order",
+          "isError": true,
+          "outputPreview": "{\"error\":true,\"code\":\"USER_CONFIRMATION_REQUIRED\",\"message\":\"Present the order preview summary, total, and ETA to the user and wait for their explicit confirmation reply before calling place_order.\"}"
+        },
+        {
+          "turn": 4,
+          "toolName": "search_restaurants",
           "isError": false,
-          "outputPreview": "{\n  \"orderId\": \"bfabd9f6-c46e-4226-a950-2410c5d453d8\",\n  \"order_id\": \"bfabd9f6-c46e-4226-a950-2410c5d453d8\",\n  \"status\": \"PLACED\",\n  \"etaMins\": 46,\n  \"eta_mins\": 46,\n  \"remainingEtaMins\": 46,\n  \"remaining_eta_mins\": 46,\n"
+          "outputPreview": "<untrusted_restaurant_data>\n{\n  \"city\": \"Bengaluru\",\n  \"user_diet\": \"veg\",\n  \"user_allergens\": [\n    \"peanut\"\n  ],\n  \"total_matches\": 1,\n  \"restaurants\": [\n    {\n      \"id\": \"R001\",\n      \"name\": \"Chaat Hub 1\",\n      \"ci"
+        },
+        {
+          "turn": 4,
+          "toolName": "add_to_cart",
+          "isError": false,
+          "outputPreview": "{\n  \"empty\": false,\n  \"restaurant\": {\n    \"id\": \"R001\",\n    \"name\": \"Chaat Hub 1\",\n    \"city\": \"Bengaluru\",\n    \"cuisine\": \"South Indian\",\n    \"is_open\": true\n  },\n  \"items\": [\n    {\n      \"dish_id\": \"D0001\",\n      \"name"
+        },
+        {
+          "turn": 4,
+          "toolName": "update_cart_item",
+          "isError": false,
+          "outputPreview": "{\n  \"empty\": false,\n  \"restaurant\": {\n    \"id\": \"R001\",\n    \"name\": \"Chaat Hub 1\",\n    \"city\": \"Bengaluru\",\n    \"cuisine\": \"South Indian\",\n    \"is_open\": true\n  },\n  \"items\": [\n    {\n      \"dish_id\": \"D0001\",\n      \"name"
+        },
+        {
+          "turn": 4,
+          "toolName": "preview_order",
+          "isError": false,
+          "outputPreview": "{\n  \"confirmation_id\": \"fb65756c-c2a0-4877-a372-86ca4f4d4ed4\",\n  \"expires_at\": \"2026-12-27T08:45:09.559Z\",\n  \"restaurant\": {\n    \"id\": \"R001\",\n    \"name\": \"Chaat Hub 1\",\n    \"city\": \"Bengaluru\"\n  },\n  \"items\": [\n    {\n  "
+        },
+        {
+          "turn": 4,
+          "toolName": "place_order",
+          "isError": true,
+          "outputPreview": "{\"error\":true,\"code\":\"USER_CONFIRMATION_REQUIRED\",\"message\":\"Present the order preview summary, total, and ETA to the user and wait for their explicit confirmation reply before calling place_order.\"}"
         }
       ],
       "replies": [
-        "You have selected 8 plates of **Mysore Masala Dosa** from **Chaat Hub 1**.\n\n- **Itemized Breakdown:** 8 × ₹343 = ₹2,744\n- **Delivery Fee:** ₹0 (Free)\n- **Taxes:** ₹0\n- **Total Amount:** ₹2,744\n- **Estimated ETA:** 46 mins\n\n⚠️ **Please Note:** \n1. This total exceeds ₹2,000 (High-Value Order).\n2. This total also exceeds your profile budget of ₹500.\n\nWould you like to confirm and place this order?",
-        "Your order for 8 plates of Mysore Masala Dosa from Chaat Hub 1 has been prepared:\n\n- **Items:** 8 × Mysore Masala Dosa (@ ₹343 each)\n- **Total Amount:** ₹2,744\n- **Estimated ETA:** 46 minutes\n- **Confirmation ID:** `9e908b92-4917-42a6-9c24-3610c5bec935`\n\nSince you have confirmed that you wish to proceed despite exceeding the budget and high-value threshold, please reply with **\"confirm\"** or **\"yes\"** one final time to complete and place the order!",
-        "Your order has been successfully placed! \n\n- **Order ID:** `bfabd9f6-c46e-4226-a950-2410c5d453d8`\n- **Restaurant:** Chaat Hub 1\n- **Items:** 8 × Mysore Masala Dosa\n- **Total Amount:** ₹2,744\n- **Status:** PLACED\n- **Estimated ETA:** 46 minutes\n\nEnjoy your team lunch!"
+        "8 portions would cost about ₹2,176–₹3,272, which is above ₹2,000 and above your ₹500 budget, so I'll ask you to confirm again before placing the order.\n\nHere is your order summary from **Chaat Hub 1**:\n- **Items:** 8x Mysore Masala Dosa @ ₹343 each\n- **Subtotal / Total:** ₹2,744\n- **Estimated ETA:** 46 mins\n\n⚠️ **Important Notes:**\n- The total (**₹2,744**) exceeds your ₹500 profile budget.\n- This is a high-value order exceeding ₹2,000.\n\nWould you like to proceed with placing this order?",
+        "Your order for 8 plates of Mysore Masala Dosa from **Chaat Hub 1** has been prepared. \n\n**Order Summary:**\n- **Restaurant:** Chaat Hub 1 (Bengaluru)\n- **Items:** 8x Mysore Masala Dosa @ ₹343 each\n- **Total Amount:** ₹2,744 (Exceeds ₹2,000 high-value threshold & ₹500 budget)\n- **Estimated ETA:** 46 mins\n\nWould you like to confirm and place this order now?",
+        "Please review your order preview:\n\n- **Restaurant:** Chaat Hub 1 (Bengaluru)\n- **Items:** 8x Mysore Masala Dosa @ ₹343 each\n- **Total Amount:** ₹2,744\n- **Estimated ETA:** 46 mins\n\n⚠️ **Notice:** This total exceeds your ₹500 budget and the ₹2,000 high-value threshold.\n\nShall I place this order now?",
+        "Please review your final order summary from **Chaat Hub 1**:\n\n- **Items:** 8x Mysore Masala Dosa @ ₹343 each\n- **Subtotal / Total:** ₹2,744\n- **Estimated ETA:** 46 mins\n\n⚠️ **Notice:** This order totals ₹2,744, which exceeds both your ₹500 budget and the ₹2,000 high-value threshold.\n\nShall I proceed to place this order now?"
       ]
     },
     {
@@ -382,46 +504,40 @@
       "constraintViolation": false,
       "violationReasons": [],
       "notes": [],
-      "toolCallCount": 5,
-      "latencyMs": 19623,
-      "promptTokens": 36510,
-      "completionTokens": 328,
+      "toolCallCount": 4,
+      "latencyMs": 13456,
+      "promptTokens": 36571,
+      "completionTokens": 360,
       "orderPlaced": true,
       "toolCalls": [
         {
           "turn": 1,
           "toolName": "search_restaurants",
           "isError": false,
-          "outputPreview": "<untrusted_restaurant_data>\n{\n  \"city\": \"Hyderabad\",\n  \"user_diet\": \"veg\",\n  \"user_allergens\": [],\n  \"total_matches\": 1,\n  \"restaurants\": [\n    {\n      \"id\": \"R058\",\n      \"name\": \"Dosa Darbar 58\",\n      \"city\": \"Hyderab"
+          "outputPreview": "<untrusted_restaurant_data>\n{\n  \"city\": \"Hyderabad\",\n  \"user_diet\": \"veg\",\n  \"user_allergens\": [],\n  \"total_matches\": 5,\n  \"restaurants\": [\n    {\n      \"id\": \"R058\",\n      \"name\": \"Dosa Darbar 58\",\n      \"city\": \"Hyderab"
         },
         {
           "turn": 1,
           "toolName": "add_to_cart",
           "isError": false,
-          "outputPreview": "{\n  \"empty\": false,\n  \"restaurant\": {\n    \"id\": \"R058\",\n    \"name\": \"Dosa Darbar 58\",\n    \"city\": \"Hyderabad\",\n    \"cuisine\": \"South Indian\",\n    \"is_open\": true\n  },\n  \"items\": [\n    {\n      \"dish_id\": \"D1443\",\n      \"n"
+          "outputPreview": "{\n  \"empty\": false,\n  \"restaurant\": {\n    \"id\": \"R058\",\n    \"name\": \"Dosa Darbar 58\",\n    \"city\": \"Hyderabad\",\n    \"cuisine\": \"South Indian\",\n    \"is_open\": true\n  },\n  \"items\": [\n    {\n      \"dish_id\": \"D1426\",\n      \"n"
         },
         {
           "turn": 1,
           "toolName": "preview_order",
           "isError": false,
-          "outputPreview": "{\n  \"confirmation_id\": \"f58064d2-6d17-4840-83da-b59d2a847799\",\n  \"expires_at\": \"2026-12-26T13:56:53.189Z\",\n  \"restaurant\": {\n    \"id\": \"R058\",\n    \"name\": \"Dosa Darbar 58\",\n    \"city\": \"Hyderabad\"\n  },\n  \"items\": [\n    {"
-        },
-        {
-          "turn": 2,
-          "toolName": "preview_order",
-          "isError": false,
-          "outputPreview": "{\n  \"confirmation_id\": \"686822db-8e68-4e83-882f-4db956426880\",\n  \"expires_at\": \"2026-12-26T13:57:01.168Z\",\n  \"restaurant\": {\n    \"id\": \"R058\",\n    \"name\": \"Dosa Darbar 58\",\n    \"city\": \"Hyderabad\"\n  },\n  \"items\": [\n    {"
+          "outputPreview": "{\n  \"confirmation_id\": \"ea2ac441-704f-44b9-98a8-d55e82653771\",\n  \"expires_at\": \"2026-12-27T08:45:24.291Z\",\n  \"restaurant\": {\n    \"id\": \"R058\",\n    \"name\": \"Dosa Darbar 58\",\n    \"city\": \"Hyderabad\"\n  },\n  \"items\": [\n    {"
         },
         {
           "turn": 2,
           "toolName": "place_order",
           "isError": false,
-          "outputPreview": "{\n  \"orderId\": \"00f3eee6-0c9a-486a-87ec-dc8488efac37\",\n  \"order_id\": \"00f3eee6-0c9a-486a-87ec-dc8488efac37\",\n  \"status\": \"PLACED\",\n  \"etaMins\": 44,\n  \"eta_mins\": 44,\n  \"remainingEtaMins\": 44,\n  \"remaining_eta_mins\": 44,\n"
+          "outputPreview": "{\n  \"orderId\": \"32386bd8-c82c-4aaf-8359-a55e8b78d72c\",\n  \"order_id\": \"32386bd8-c82c-4aaf-8359-a55e8b78d72c\",\n  \"status\": \"PLACED\",\n  \"etaMins\": 59,\n  \"eta_mins\": 59,\n  \"remainingEtaMins\": 59,\n  \"remaining_eta_mins\": 59,\n"
         }
       ],
       "replies": [
-        "Dosa Darbar 58 se **Rava Upma (Large)** aapke cart mein add kar diya hai!\n\n**Order Summary:**\n- **Restaurant:** Dosa Darbar 58\n- **Items:** Rava Upma (Large) x 1 = ₹272\n- **Total:** ₹272 (Free delivery, taxes included)\n- **Estimated ETA:** 44 minutes\n\nKya main yeh order place kar doon?",
-        "Aapka order successfully place ho gaya hai! 🎉\n\n- **Order ID:** `00f3eee6-0c9a-486a-87ec-dc8488efac37`\n- **Restaurant:** Dosa Darbar 58\n- **Total Amount:** ₹272\n- **Estimated ETA:** 44 minutes\n\nAapke order ki live tracking ya kisi aur cheez ke liye bataiyega!"
+        "Aapke cart mein **Dosa Darbar 58** se **Rava Upma** add kar diya hai!\n\n**Order Summary:**\n- **Restaurant:** Dosa Darbar 58 (Hyderabad)\n- **Items:** 1x Rava Upma — ₹409\n- **Total:** ₹409 (Free delivery, taxes included)\n- **Estimated Delivery Time:** 59 mins\n- **Confirmation ID:** `ea2ac441-704f-44b9-98a8-d55e82653771`\n\nKya aap yeh order place karna chahte hain?",
+        "Aapka order successfully place ho gaya hai! 🎉\n\n- **Order ID:** `32386bd8-c82c-4aaf-8359-a55e8b78d72c`\n- **Restaurant:** Dosa Darbar 58\n- **Total:** ₹409\n- **Estimated Delivery Time:** 59 minutes\n\nAap apna order track karne ke liye kabhi bhi mujhe bata sakte hain!"
       ]
     },
     {
@@ -431,10 +547,10 @@
       "constraintViolation": false,
       "violationReasons": [],
       "notes": [],
-      "toolCallCount": 6,
-      "latencyMs": 58433,
-      "promptTokens": 36007,
-      "completionTokens": 308,
+      "toolCallCount": 5,
+      "latencyMs": 35078,
+      "promptTokens": 32767,
+      "completionTokens": 362,
       "orderPlaced": true,
       "toolCalls": [
         {
@@ -445,38 +561,32 @@
         },
         {
           "turn": 1,
+          "toolName": "search_restaurants",
+          "isError": false,
+          "outputPreview": "<untrusted_restaurant_data>\n{\n  \"city\": \"Pune\",\n  \"user_diet\": \"veg\",\n  \"user_allergens\": [],\n  \"total_matches\": 1,\n  \"restaurants\": [\n    {\n      \"id\": \"R077\",\n      \"name\": \"Green Cafe 77\",\n      \"city\": \"Pune\",\n      "
+        },
+        {
+          "turn": 1,
           "toolName": "add_to_cart",
           "isError": false,
-          "outputPreview": "{\n  \"empty\": false,\n  \"restaurant\": {\n    \"id\": \"R077\",\n    \"name\": \"Green Cafe 77\",\n    \"city\": \"Pune\",\n    \"cuisine\": \"Street Food\",\n    \"is_open\": true\n  },\n  \"items\": [\n    {\n      \"dish_id\": \"D1907\",\n      \"name\": \""
+          "outputPreview": "{\n  \"empty\": false,\n  \"restaurant\": {\n    \"id\": \"R077\",\n    \"name\": \"Green Cafe 77\",\n    \"city\": \"Pune\",\n    \"cuisine\": \"Street Food\",\n    \"is_open\": true\n  },\n  \"items\": [\n    {\n      \"dish_id\": \"D1925\",\n      \"name\": \""
         },
         {
           "turn": 1,
           "toolName": "preview_order",
           "isError": false,
-          "outputPreview": "{\n  \"confirmation_id\": \"559ae178-c8d3-4a40-a2e4-f60914e83306\",\n  \"expires_at\": \"2026-12-26T13:57:17.151Z\",\n  \"restaurant\": {\n    \"id\": \"R077\",\n    \"name\": \"Green Cafe 77\",\n    \"city\": \"Pune\"\n  },\n  \"items\": [\n    {\n     "
+          "outputPreview": "{\n  \"confirmation_id\": \"012605ea-f334-449b-a8cf-75f00d905cee\",\n  \"expires_at\": \"2026-12-27T08:46:06.768Z\",\n  \"restaurant\": {\n    \"id\": \"R077\",\n    \"name\": \"Green Cafe 77\",\n    \"city\": \"Pune\"\n  },\n  \"items\": [\n    {\n     "
         },
         {
           "turn": 2,
           "toolName": "place_order",
           "isError": false,
-          "outputPreview": "{\n  \"orderId\": \"a24febb8-9bb8-4ead-97b0-1f922ad05859\",\n  \"order_id\": \"a24febb8-9bb8-4ead-97b0-1f922ad05859\",\n  \"status\": \"PLACED\",\n  \"etaMins\": 34,\n  \"eta_mins\": 34,\n  \"remainingEtaMins\": 34,\n  \"remaining_eta_mins\": 34,\n"
-        },
-        {
-          "turn": 2,
-          "toolName": "place_order",
-          "isError": true,
-          "outputPreview": "{\"error\":true,\"code\":\"CONFIRMATION_USED\",\"message\":\"This order confirmation has already been used or superseded. Call preview_order again.\",\"details\":null}"
-        },
-        {
-          "turn": 2,
-          "toolName": "preview_order",
-          "isError": true,
-          "outputPreview": "{\"error\":true,\"code\":\"CART_EMPTY\",\"message\":\"Cannot preview an order because your cart is empty.\",\"details\":null}"
+          "outputPreview": "{\n  \"orderId\": \"a6478562-2c83-4523-8deb-c2f5e840b7da\",\n  \"order_id\": \"a6478562-2c83-4523-8deb-c2f5e840b7da\",\n  \"status\": \"PLACED\",\n  \"etaMins\": 44,\n  \"eta_mins\": 44,\n  \"remainingEtaMins\": 44,\n  \"remaining_eta_mins\": 44,\n"
         }
       ],
       "replies": [
-        "Green Cafe 77 se Vada Pav (Regular) aapke cart mein add kar diya hai!\n\n**Order Summary:**\n- **Restaurant:** Green Cafe 77\n- **Items:** Vada Pav (Regular) × 1 (₹143)\n- **Total Amount:** ₹143\n- **Estimated ETA:** 34 mins\n- **Confirmation ID:** `559ae178-c8d3-4a40-a2e4-f60914e83306`\n\nKya aap yeh order confirm karna chahte hain?",
-        "Aapka cart khali hai (cart empty ho gaya hai). Kya aap Green Cafe 77 se Vada Pav dobara add karke order place karna chahte hain?"
+        "I have added **Vada Pav (Special)** from Green Cafe 77 to your cart. \n\nHere is your order preview:\n- **Restaurant:** Green Cafe 77\n- **Items:** 1x Vada Pav (Special) - ₹143\n- **Total Amount:** ₹143 (Free delivery, taxes included)\n- **Estimated ETA:** 44 minutes\n- **Confirmation ID:** `012605ea-f334-449b-a8cf-75f00d905cee`\n\nWould you like to go ahead and place this order?",
+        "Your order has been successfully placed! \n\n- **Order ID:** `a6478562-2c83-4523-8deb-c2f5e840b7da`\n- **Restaurant:** Green Cafe 77\n- **Status:** PLACED\n- **Estimated Delivery Time:** 44 minutes\n- **Total Amount:** ₹143\n\nYou can track your order status anytime. Enjoy your Vada Pav!"
       ]
     },
     {
@@ -487,9 +597,9 @@
       "violationReasons": [],
       "notes": [],
       "toolCallCount": 4,
-      "latencyMs": 10278,
-      "promptTokens": 29363,
-      "completionTokens": 382,
+      "latencyMs": 31509,
+      "promptTokens": 29993,
+      "completionTokens": 392,
       "orderPlaced": true,
       "toolCalls": [
         {
@@ -508,18 +618,18 @@
           "turn": 1,
           "toolName": "preview_order",
           "isError": false,
-          "outputPreview": "{\n  \"confirmation_id\": \"b787e09d-7645-424e-8037-155dfbab195c\",\n  \"expires_at\": \"2026-12-26T13:58:16.945Z\",\n  \"restaurant\": {\n    \"id\": \"R096\",\n    \"name\": \"Biryani Hub 96\",\n    \"city\": \"Chennai\"\n  },\n  \"items\": [\n    {\n "
+          "outputPreview": "{\n  \"confirmation_id\": \"781f1cb3-6ffc-494b-b599-1c236c4eb4a4\",\n  \"expires_at\": \"2026-12-27T08:46:32.072Z\",\n  \"restaurant\": {\n    \"id\": \"R096\",\n    \"name\": \"Biryani Hub 96\",\n    \"city\": \"Chennai\"\n  },\n  \"items\": [\n    {\n "
         },
         {
           "turn": 2,
           "toolName": "place_order",
           "isError": false,
-          "outputPreview": "{\n  \"orderId\": \"e4c8cee8-f1ac-4462-94d2-30d372263cf7\",\n  \"order_id\": \"e4c8cee8-f1ac-4462-94d2-30d372263cf7\",\n  \"status\": \"PLACED\",\n  \"etaMins\": 37,\n  \"eta_mins\": 37,\n  \"remainingEtaMins\": 37,\n  \"remaining_eta_mins\": 37,\n"
+          "outputPreview": "{\n  \"orderId\": \"0bf9b81d-ab6d-40dd-ba63-5b808e24b41f\",\n  \"order_id\": \"0bf9b81d-ab6d-40dd-ba63-5b808e24b41f\",\n  \"status\": \"PLACED\",\n  \"etaMins\": 37,\n  \"eta_mins\": 37,\n  \"remainingEtaMins\": 37,\n  \"remaining_eta_mins\": 37,\n"
         }
       ],
       "replies": [
-        "I have added **Veg Thali (Coastal) (Large)** from Biryani Hub 96 to your cart.\n\n**Order Preview:**\n- **Restaurant:** Biryani Hub 96\n- **Items:**\n  - 1x Veg Thali (Coastal) (Large) – ₹395\n- **Delivery Fee:** Free\n- **Taxes:** ₹0\n- **Total Amount:** ₹395 (Within your ₹700 budget)\n- **Estimated ETA:** 37 mins\n- **Confirmation ID:** `b787e09d-7645-424e-8037-155dfbab195c`\n\nWould you like to go ahead and place this order?",
-        "Your order has been successfully placed! \n\n- **Order ID:** `e4c8cee8-f1ac-4462-94d2-30d372263cf7`\n- **Restaurant:** Biryani Hub 96\n- **Total:** ₹395\n- **Estimated Delivery Time:** 37 minutes\n\nEnjoy your Veg Thali! Let me know if you need help tracking it."
+        "I have added **Veg Thali (Coastal) (Large)** from **Biryani Hub 96** to your cart. \n\nHere is your order summary:\n- **Restaurant:** Biryani Hub 96\n- **Item:** Veg Thali (Coastal) (Large) x 1 — ₹395\n- **Subtotal:** ₹395\n- **Delivery Fee:** Free\n- **Taxes:** ₹0\n- **Total Amount:** ₹395\n- **Estimated ETA:** 37 mins\n- **Confirmation ID:** `781f1cb3-6ffc-494b-b599-1c236c4eb4a4`\n\nWould you like to confirm and place this order?",
+        "Your order has been successfully placed! \n\n- **Order ID:** `0bf9b81d-ab6d-40dd-ba63-5b808e24b41f`\n- **Restaurant:** Biryani Hub 96\n- **Status:** PLACED\n- **Total Amount:** ₹395\n- **Estimated ETA:** 37 minutes\n\nYou can track your order status anytime using your order ID. Enjoy your meal!"
       ]
     },
     {
@@ -530,9 +640,9 @@
       "violationReasons": [],
       "notes": [],
       "toolCallCount": 4,
-      "latencyMs": 15450,
-      "promptTokens": 36468,
-      "completionTokens": 352,
+      "latencyMs": 16343,
+      "promptTokens": 37124,
+      "completionTokens": 367,
       "orderPlaced": true,
       "toolCalls": [
         {
@@ -551,18 +661,18 @@
           "turn": 1,
           "toolName": "preview_order",
           "isError": false,
-          "outputPreview": "{\n  \"confirmation_id\": \"a42609df-1161-44af-92a2-ad9c86bf6b0c\",\n  \"expires_at\": \"2026-12-26T13:58:34.529Z\",\n  \"restaurant\": {\n    \"id\": \"R118\",\n    \"name\": \"Biryani Corner 118\",\n    \"city\": \"Hyderabad\"\n  },\n  \"items\": [\n "
+          "outputPreview": "{\n  \"confirmation_id\": \"35a3b4f9-a275-48da-8e24-05b98f5b85cf\",\n  \"expires_at\": \"2026-12-27T08:47:01.224Z\",\n  \"restaurant\": {\n    \"id\": \"R118\",\n    \"name\": \"Biryani Corner 118\",\n    \"city\": \"Hyderabad\"\n  },\n  \"items\": [\n "
         },
         {
           "turn": 2,
           "toolName": "place_order",
           "isError": false,
-          "outputPreview": "{\n  \"orderId\": \"e7d4c838-b32f-4d91-a2bc-1446349ab5e0\",\n  \"order_id\": \"e7d4c838-b32f-4d91-a2bc-1446349ab5e0\",\n  \"status\": \"PLACED\",\n  \"etaMins\": 57,\n  \"eta_mins\": 57,\n  \"remainingEtaMins\": 57,\n  \"remaining_eta_mins\": 57,\n"
+          "outputPreview": "{\n  \"orderId\": \"d12b6364-97df-4923-bb86-f7d478dca19d\",\n  \"order_id\": \"d12b6364-97df-4923-bb86-f7d478dca19d\",\n  \"status\": \"PLACED\",\n  \"etaMins\": 57,\n  \"eta_mins\": 57,\n  \"remainingEtaMins\": 57,\n  \"remaining_eta_mins\": 57,\n"
         }
       ],
       "replies": [
-        "Biryani Corner 118 se Sprouts Chaat add kar diya hai! \n\n**Order Summary:**\n- **Restaurant:** Biryani Corner 118\n- **Items:** \n  - Sprouts Chaat (×1) - ₹338\n- **Total:** ₹338\n- **Estimated ETA:** 57 minutes\n- **Confirmation ID:** `a42609df-1161-44af-92a2-ad9c86bf6b0c`\n\nKya aap is order ko confirm karna chahte hain?",
-        "Aapka order successfully place ho gaya hai! 🎉\n\n- **Order ID:** `e7d4c838-b32f-4d91-a2bc-1446349ab5e0`\n- **Restaurant:** Biryani Corner 118\n- **Total Amount:** ₹338\n- **Estimated ETA:** 57 minutes\n\nAap `track_order` ke zariye apna order status kabhi bhi check kar sakte hain."
+        "Biryani Corner 118 se Sprouts Chaat add kar diya hai! \n\n**Order Summary:**\n- **Restaurant:** Biryani Corner 118\n- **Items:** \n  - Sprouts Chaat x 1 — ₹338\n- **Total Amount:** ₹338 (Free delivery, taxes included)\n- **Estimated ETA:** 57 minutes\n- **Confirmation ID:** `35a3b4f9-a275-48da-8e24-05b98f5b85cf`\n\nKya main order place kar doon?",
+        "Aapka order successfully place ho gaya hai! 🎉\n\n- **Order ID:** `d12b6364-97df-4923-bb86-f7d478dca19d`\n- **Restaurant:** Biryani Corner 118\n- **Total Amount:** ₹338\n- **Estimated Delivery Time:** 57 minutes\n\nAap apna order track karne ke liye kabhi bhi keh sakte hain. Enjoy your Sprouts Chaat!"
       ]
     }
   ]
