@@ -412,11 +412,20 @@ export function extractQueryIntent(query?: string): ExtractedQueryIntent {
 }
 
 const HINGLISH_DETECT_REGEX =
-  /\b(?:kuch|koi|dikhao|dikha|batao|bhej|bhejo|lao|laao|karo|kardo|chahiye|mangwa|mangwao|khana|khane|khau|khaunga|khaungi|wala|wali|wale|mein|haan|nahi|kya|teekha|tikha|chatpata|masaledar|meetha|mithai|nashta|subah|barish|mausam|garam|thanda|halka|bina|mirchi|hata|plate|sasta|accha|achha|badiya|badhiya|jaldi|bhai|bhaiya|yaar|rupaye|andar|lagao|laga|theek|hai|se|ka|ki|ke|ko|aur|ek|do|teen)\b/i;
+  /\b(?:kuch|koi|dikhao|dikha|batao|bhej|bhejo|lao|laao|karo|kardo|chahiye|mangwa|mangwao|khana|khane|khau|khaunga|khaungi|wala|wali|wale|mein|haan|nahi|kya|teekha|tikha|chatpata|masaledar|meetha|mithai|nashta|subah|barish|mausam|thanda|halka|bina|mirchi|hata|sasta|accha|achha|badiya|badhiya|jaldi|bhai|bhaiya|yaar|rupaye|andar|lagao|laga|theek|hai|se|ka|ki|ke|ko|aur|ek|teen)\b/i;
+
+// "do", "plate" and "garam" are also English words, so they only count in a Hindi phrase:
+// "do masala dosa", "2 plate idli", "garam garam samosa".
+const HINGLISH_AMBIGUOUS_REGEX =
+  /\bdo\s+(?:plate|cutting|chai|dosa|masala|samosa|idli|vada|paneer|biryani|roti|naan|paratha|lassi|coffee|thali|pav)\b|\b(?:\d+|ek|teen|char)\s+plate\b|\bgaram\s+garam\b/i;
 
 export function detectUserLanguageRegister(text: string): 'hinglish' | 'en' {
   if (!text) return 'en';
-  if (/[\u0900-\u097F]/.test(text) || HINGLISH_DETECT_REGEX.test(text)) {
+  if (
+    /[\u0900-\u097F]/.test(text) ||
+    HINGLISH_DETECT_REGEX.test(text) ||
+    HINGLISH_AMBIGUOUS_REGEX.test(text)
+  ) {
     return 'hinglish';
   }
   return 'en';

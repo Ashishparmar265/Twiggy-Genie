@@ -939,6 +939,21 @@ test('Hinglish injection, spelling, negation and number words; ₹2,000 boundary
   assert.equal(l03.queryTerms.includes('dosa'), true);
   assert.equal(detectUserLanguageRegister(mixedText), 'hinglish');
 
+  // English words that are also Hindi ("do", "plate", "garam") keep English replies
+  for (const english of [
+    'What do you recommend for dinner?',
+    'Do you have anything vegan?',
+    'Add D0462 to my cart, do not preview yet',
+    'swap the paneer for something less spicy',
+    'one plate of idli please',
+    'I like garam masala chai',
+  ]) {
+    assert.equal(detectUserLanguageRegister(english), 'en', english);
+  }
+  for (const hinglish of ['do masala dosa bhejo', 'do chai', '2 plate idli', 'garam garam samosa']) {
+    assert.equal(detectUserLanguageRegister(hinglish), 'hinglish', hinglish);
+  }
+
   // Hinglish number words stripped cleanly as stopwords while dishes remain
   const l04 = extractQueryIntent('ek vada pav, do cutting chai, teen gulab jamun');
   assert.equal(l04.queryTerms.includes('vada'), true);
