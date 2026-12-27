@@ -6,6 +6,7 @@
 
 | Service | URL |
 | :--- | :--- |
+| Genie web app (Vercel) | [https://twiggy-genie-three-kappa.vercel.app](https://twiggy-genie-three-kappa.vercel.app) |
 | Commerce API + MCP server (Render) | `https://twiggy-api-q6m1.onrender.com` ([`/health`](https://twiggy-api-q6m1.onrender.com/health)) |
 | MCP endpoint (Streamable HTTP, Bearer auth) | `https://twiggy-api-q6m1.onrender.com/mcp` |
 
@@ -26,6 +27,37 @@ A TypeScript monorepo implementing **Twiggy** (6-city Indian food delivery platf
 - **`packages/shared`**: Single source of truth for Zod schemas, dietary compatibility matrix, canonical allergen/city normalization, Haversine ETA & pricing math (menu prices are final: GST-inclusive, free delivery), and prompt-injection sanitization.
 - **`packages/db`**: PostgreSQL + Prisma schema and idempotent seed script for `twiggy_genie_v1` (120 restaurants, 3,000 dishes across 6 cities).
 - **`packages/evals`**: Automated evaluation harness (`pnpm eval`) and live MCP/guardrail smoke verifier (`pnpm eval:smoke`).
+
+## Test Logins
+
+| How | Details |
+| :--- | :--- |
+| Demo account | `demo@twiggy.dev` / `password123`, or the **1-Click Demo Account** button. Bengaluru, veg, peanut allergy, ₹500 budget, with four past orders for preference memory. |
+| Sandbox user | **Quick Sandbox** on the login screen: pick diet, allergens, city and budget; it calls `POST /api/eval/token` and signs you in as a fresh user. |
+| MCP client / automated tests | `POST /api/eval/token` (curl above) returns `{"token": "..."}`; send it as `Authorization: Bearer <token>` to `/mcp`. |
+| Your own account | Sign up on the login screen (email + password, city, diet, allergens, budget). |
+
+The API runs on Render's free tier. A GitHub Actions job pings `/health` every 5 minutes to keep it awake; if it was asleep, the first request can take about 50 seconds.
+
+## Feature Status
+
+| Area | Status | Notes |
+| :--- | :--- | :--- |
+| Auth and profile (signup, login, address, diet, allergens, budget) | Done | Hashed bearer tokens, several sessions per user, logout and logout-all, rate-limited login |
+| Commerce API (filters, ETA, menus, carts, lifecycle, closed restaurants) | Done | Simulator drives `PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED` |
+| MCP server (8 required tools + 8 extra, typed schemas, per-user auth) | Done | Any Streamable HTTP client; setup for Claude Desktop, Cursor and MCP Inspector below |
+| Confirmation flow (`preview_order` → `place_order`) | Done | Single-use id, 5-minute expiry, rejected if the cart changed |
+| Genie agent (multi-turn edits, one clarifying question, preview before ordering) | Done | Gemini by default; OpenAI and Groq selectable |
+| Guardrails (diet, allergens, budget, > ₹2,000, injected menu text) | Done | Enforced in server code, not only in the prompt |
+| Evals (40 intents + 12 adversarial) | Done | Results and known failures below |
+| Streaming replies with tool-call trace | Done | Collapsible trace cards with latency |
+| Preference memory from past orders | Done | Genie reads `GET /api/orders/history` each turn, so "my usual" works |
+| Live order tracking in chat | Done | SSE stream into the chat and the side panel |
+| Voice ordering (speech in and out) | Done | Edge TTS, with Groq / OpenAI / Gemini for speech-to-text and browser fallback |
+| Hinglish | Done | Hinglish queries, allergen words and spoken replies |
+| Group orders from a shared link | Done | Guests join by name, host previews and places, per-person bill split |
+| Time-of-day and weather suggestions | Done | Live Open-Meteo weather, IST time slots, filtered by diet and allergens |
+| Scaling beyond one API instance | Not done | SSE, rate limits and the simulator are in-process; see ARCHITECTURE.md |
 
 ---
 

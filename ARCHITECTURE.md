@@ -42,7 +42,26 @@ flowchart LR
 
 ## 3. Data Model & Dataset Reconciliation
 
-Prisma models in [schema.prisma](file:///d:/ML%20project/food%20dilevery/packages/db/prisma/schema.prisma) (managed via versioned SQL migrations under `packages/db/prisma/migrations`) map the specification cleanly onto the `twiggy_genie_v1` JSON schema:
+Prisma models in [schema.prisma](packages/db/prisma/schema.prisma) (managed via versioned SQL migrations under `packages/db/prisma/migrations`) map the specification cleanly onto the `twiggy_genie_v1` JSON schema:
+
+```mermaid
+erDiagram
+    USER ||--o{ USER_TOKEN : "signs in with"
+    USER ||--o| CART : owns
+    CART ||--o{ CART_ITEM : contains
+    DISH ||--o{ CART_ITEM : "added as"
+    RESTAURANT ||--o{ DISH : serves
+    RESTAURANT |o--o{ CART : "scopes"
+    USER ||--o{ ORDER_CONFIRMATION : previews
+    ORDER_CONFIRMATION ||--o| ORDER : "is claimed by"
+    USER ||--o{ ORDER : places
+    RESTAURANT ||--o{ ORDER : fulfils
+    USER ||--o{ GROUP_ORDER : hosts
+    GROUP_ORDER ||--o{ GROUP_PARTICIPANT : has
+    GROUP_PARTICIPANT ||--o{ GROUP_CART_ITEM : adds
+    DISH ||--o{ GROUP_CART_ITEM : "added as"
+    GROUP_ORDER |o--o| ORDER : "becomes"
+```
 
 - **`users` & `user_tokens`**: `users` stores UUID primary key, unique `email`, nullable `password_hash` (for isolated `is_eval` accounts), `city`, `address`, `lat`, `lng`, `diet` (`veg | jain | eggetarian | nonveg`), normalized `allergens[]`, `budget`. `user_tokens` stores `user_id` FK, `token_hash` (unique SHA-256), `token_type`, `label`, `expires_at`, `revoked_at`, `last_used_at`.
 - **`restaurants`**: Preserves `R001–R120` string IDs, `city`, `cuisine`, `rating`, `lat`, `lng`, `open_hours`, `is_open`, `price_band`, raw `description`, and `sanitized_description`.
@@ -117,7 +136,20 @@ Prompt instructions alone are treated as non-deterministic; all safety invariant
 
 ---
 
-## 7. Production Scaling Notes
+## 7. Design Decisions & Trade-offs
+
+- **The confirmation id lives in code, not in the prompt.** `preview_order` writes an `order_confirmations` row (cart snapshot, totals, 5-minute expiry) and returns its id. `place_order` claims it in one `UPDATE … WHERE used = false AND expires_at > now()`, then re-checks the live cart against the snapshot (`CART_MODIFIED`). An LLM can be talked out of a rule; it cannot invent a valid, unused, unexpired id. The cost is one extra round trip and a table that needs occasional cleanup.
+- **Ask versus act.** The prompt tells Genie to ask one question when a request has no dish, cuisine or constraint ("order dinner"), and to act when it has enough to search. Placing an order is decided outside the model: `evaluatePlaceOrderTurnGate` only lets `place_order` run if a preview happened in an earlier turn, the cart has not changed since, the user's latest message is an unhedged yes, and any ₹2,000 or budget warning was actually shown. The trade-off is an occasional extra confirmation turn.
+- **Guardrails in shared code, not per tool.** Diet, allergen, city and open-status checks live in `@twiggy/shared` and run in `add_to_cart`, `preview_order` and `place_order`, so a client that skips search still cannot order unsafe food. Per-request diet or allergen statements can only tighten the profile.
+- **Untrusted restaurant text.** Descriptions are sanitized at seed time and wrapped in `<untrusted_restaurant_data>` tags on output. This removes known injection phrasing but cannot catch every paraphrase, which is why ordering decisions never depend on restaurant text.
+- **Menu prices are final.** Fees and taxes are `0` so a stated cap ("under ₹300") equals the order total. An earlier eval run failed intent #1 because a ₹30 fee and 5% GST pushed a ₹272 dish to ₹317; the fields stay in every payload and one constant brings them back.
+- **Bulk totals are computed by the server.** Intent #5 ("10 paneer biryanis", ₹400 budget) failed because the model did the arithmetic inconsistently. `search_restaurants` now returns a `quantity_estimate` with the total and the ₹2,000 / budget warning, and the agent repeats it.
+- **Polling simulator.** The order simulator polls Postgres every 2 seconds only while active orders exist. A job queue would scale better, but polling needs no extra infrastructure on the free tier.
+- **One API instance.** SSE clients, SSE tickets, rate-limit windows and the simulator are in-process. This keeps deployment to one Render service; the scaling path is below.
+
+---
+
+## 8. Production Scaling Notes
 
 - **Single API Replica Ready:** In-memory SSE client registries, short-lived SSE tickets, sliding-window rate limiters, MCP session maps, and the 2s DB simulator loop run cleanly on a single Node.js process (`apps/api` binds `process.env.PORT ?? process.env.API_PORT` on `0.0.0.0`).
 - **Horizontal Scaling Path:** To run multiple `apps/api` replicas behind a load balancer, swap the in-memory SSE EventEmitter, ticket map, and rate-limiter stores to Redis and run the Order Simulator as an independent leader-elected worker.
